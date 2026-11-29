@@ -36,7 +36,6 @@
                                     </div>
                                     <div>
                                         <el-button
-                                            v-if="isXpackOrEE"
                                             @click="onChangeThemeColor"
                                             icon="Setting"
                                             class="!h-[32px] sm:!h-[33.5px]"
@@ -360,6 +359,9 @@ const search = async () => {
         form.proxyDocker = proxyDockerRes?.data?.proxyDocker || '';
     } else {
         themeConfig.value.theme = form.theme;
+        const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
+        form.themeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
+        themeConfig.value.themeColor = themeConfig.value.themeColor || defaultThemeColor;
     }
 };
 
@@ -402,7 +404,8 @@ const runtimeEnvLabel = () => {
 };
 
 const onChangeThemeColor = () => {
-    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor);
+    const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
+    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
     themeColorRef.value.acceptParams({ themeColor: themeColor, theme: themeConfig.value.theme });
 };
 
@@ -438,18 +441,19 @@ const handleThemeChange = async (val: string) => {
     localStorage.removeItem(codeEditorThemeStorageKey);
     themeConfig.value.theme = val;
     switchTheme();
+    const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
+    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
+    let color: string;
+    if (val === 'auto') {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+        color = prefersDark.matches ? themeColor.dark : themeColor.light;
+    } else {
+        color = val === 'dark' ? themeColor.dark : themeColor.light;
+    }
+    themeConfig.value.primary = color;
+    setPrimaryColor(color);
     if (isXpackOrEE.value) {
-        await updateXpackSettingByKey('Theme', val);
-        let color: string;
-        const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor);
-        if (val === 'auto') {
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
-            color = prefersDark.matches ? themeColor.dark : themeColor.light;
-        } else {
-            color = val === 'dark' ? themeColor.dark : themeColor.light;
-        }
-        themeConfig.value.primary = color;
-        setPrimaryColor(color);
+        await updateXpackSettingByKey('Theme', val).catch(() => {});
     }
 };
 const onSave = async (key: string, val: any) => {
