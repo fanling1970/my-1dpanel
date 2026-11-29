@@ -23,7 +23,7 @@
 
             <template #leftToolBar>
                 <el-button v-permission type="primary" @click="onContainerOperate('')">
-                    {{ $t('commons.button.create') }}
+                    创建容器
                 </el-button>
                 <el-button v-permission type="primary" plain @click="onImportCreate()">
                     {{ $t('commons.button.import') }}
@@ -100,14 +100,19 @@
                     :heightDiff="300"
                 >
                     <el-table-column type="selection" width="32" />
+                    <el-table-column label="标识" prop="containerID" min-width="130" show-overflow-tooltip>
+                        <template #default="{ row }">
+                            <el-text class="cursor-pointer" @click="onInspect(row)">
+                                {{ row.containerID ? row.containerID.substring(0, 12) : '-' }}
+                            </el-text>
+                        </template>
+                    </el-table-column>
                     <el-table-column
                         :label="$t('commons.table.name')"
-                        min-width="250"
+                        min-width="180"
                         prop="name"
                         sortable="custom"
                         card-type="name"
-                        fix
-                        :fixed="isMobile ? false : 'left'"
                         show-overflow-tooltip
                     >
                         <template #default="{ row }">
@@ -135,15 +140,93 @@
                         </template>
                     </el-table-column>
                     <el-table-column
-                        :label="$t('container.image')"
-                        card-type="description"
+                        label="对外访问"
+                        :width="isMobile ? 260 : 'auto'"
+                        align="left"
+                        card-type="content-full"
+                        min-width="200"
+                        prop="ports"
+                    >
+                        <template #default="{ row, viewMode: columnViewMode }">
+                            <div
+                                v-if="row.ports"
+                                class="container-port-list"
+                                :class="{ 'is-card': columnViewMode === 'card' }"
+                            >
+                                <el-tooltip
+                                    v-for="item in row.ports.slice(0, 2)"
+                                    :key="item"
+                                    :hide-after="20"
+                                    :content="item"
+                                    v-bind="TABLE_TOOLTIP_OPTIONS"
+                                >
+                                    <el-button
+                                        v-if="item.indexOf('->') !== -1"
+                                        @click="goDashboard(item)"
+                                        icon="Position"
+                                        plain
+                                        size="small"
+                                    >
+                                        {{ item }}
+                                    </el-button>
+                                    <el-button v-else plain size="small">{{ item }}</el-button>
+                                </el-tooltip>
+                                <el-button v-if="row.ports.length > 2" plain size="small" @click="openPorts(row)">
+                                    +{{ row.ports.length - 2 }}
+                                </el-button>
+                            </div>
+                            <div v-else class="container-port-empty"></div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column
+                        label="占用率"
+                        card-type="content"
                         show-overflow-tooltip
-                        min-width="180"
-                        prop="imageName"
-                    />
+                        prop="resource"
+                        min-width="120"
+                    >
+                        <template #default="{ row }">
+                            <span v-if="row.state !== 'running'">—</span>
+                            <ContainerResource v-else-if="row.hasLoad" :stats="row">
+                                <el-descriptions-item v-if="row.hasLoadSize">
+                                    <template #label>
+                                        {{ $t('container.sizeRw') }}
+                                        <el-tooltip :content="$t('container.sizeRwHelper')">
+                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                        </el-tooltip>
+                                    </template>
+                                    {{ computeSize2(row.sizeRw) }}
+                                </el-descriptions-item>
+                                <el-descriptions-item :label="$t('container.sizeRootFs')" v-if="row.hasLoadSize">
+                                    <template #label>
+                                        {{ $t('container.sizeRootFs') }}
+                                        <el-tooltip :content="$t('container.sizeRootFsHelper')">
+                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                        </el-tooltip>
+                                    </template>
+                                    {{ computeSize2(row.sizeRootFs) }}
+                                </el-descriptions-item>
+                                <template #footer>
+                                    <el-button
+                                        class="mt-2"
+                                        v-if="!row.hasLoadSize"
+                                        size="small"
+                                        link
+                                        type="primary"
+                                        @click="loadSize(row)"
+                                    >
+                                        {{ $t('container.loadSize') }}
+                                    </el-button>
+                                </template>
+                            </ContainerResource>
+                            <div v-else>
+                                <el-button link loading></el-button>
+                            </div>
+                        </template>
+                    </el-table-column>
                     <el-table-column
                         card-type="status"
-                        :label="$t('commons.table.status')"
+                        label="运行状态"
                         min-width="150"
                         prop="state"
                     >
@@ -199,157 +282,11 @@
                         </template>
                     </el-table-column>
                     <el-table-column
-                        :label="$t('container.source')"
-                        card-type="content"
-                        show-overflow-tooltip
-                        prop="resource"
-                        min-width="120"
-                    >
-                        <template #default="{ row }">
-                            <span v-if="row.state !== 'running'">—</span>
-                            <ContainerResource v-else-if="row.hasLoad" :stats="row">
-                                <el-descriptions-item v-if="row.hasLoadSize">
-                                    <template #label>
-                                        {{ $t('container.sizeRw') }}
-                                        <el-tooltip :content="$t('container.sizeRwHelper')">
-                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                        </el-tooltip>
-                                    </template>
-                                    {{ computeSize2(row.sizeRw) }}
-                                </el-descriptions-item>
-                                <el-descriptions-item :label="$t('container.sizeRootFs')" v-if="row.hasLoadSize">
-                                    <template #label>
-                                        {{ $t('container.sizeRootFs') }}
-                                        <el-tooltip :content="$t('container.sizeRootFsHelper')">
-                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                        </el-tooltip>
-                                    </template>
-                                    {{ computeSize2(row.sizeRootFs) }}
-                                </el-descriptions-item>
-                                <template #footer>
-                                    <el-button
-                                        class="mt-2"
-                                        v-if="!row.hasLoadSize"
-                                        size="small"
-                                        link
-                                        type="primary"
-                                        @click="loadSize(row)"
-                                    >
-                                        {{ $t('container.loadSize') }}
-                                    </el-button>
-                                </template>
-                            </ContainerResource>
-                            <div v-else>
-                                <el-button link loading></el-button>
-                            </div>
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        :label="$t('container.ip')"
-                        :width="isMobile ? 120 : 'auto'"
-                        card-type="content"
-                        min-width="120"
-                        prop="network"
-                    >
-                        <template #default="{ row }">
-                            <div v-if="getNetworkItems(row).length">
-                                <div v-for="(item, index) in getNetworkItems(row)" :key="index">{{ item }}</div>
-                            </div>
-                            <span v-else>-</span>
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        :label="$t('container.related')"
+                        label="镜像名称"
                         card-type="description"
                         show-overflow-tooltip
-                        min-width="210"
-                        prop="appName"
-                    >
-                        <template #default="{ row }">
-                            <el-button v-if="row.appName || row.websites?.length" link icon="Position" />
-                            <el-text
-                                v-if="row.appName"
-                                link
-                                class="cursor-pointer"
-                                size="small"
-                                @click="routerToName('AppInstalled')"
-                            >
-                                {{ $t('app.app') }}: {{ row.appName }} [{{ row.appInstallName }}]
-                            </el-text>
-                            <el-text
-                                v-if="row.websites?.length"
-                                link
-                                class="cursor-pointer"
-                                size="small"
-                                @click="routerToName('Website')"
-                            >
-                                {{ $t('menu.website') }}:
-                                {{ row.websites.join(',') }}
-                            </el-text>
-                            <span v-if="!row.appName && !row.websites?.length">-</span>
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        :label="$t('commons.table.port')"
-                        :width="isMobile ? 260 : 'auto'"
-                        align="left"
-                        card-type="content-full"
-                        min-width="200"
-                        prop="ports"
-                    >
-                        <template #default="{ row, viewMode: columnViewMode }">
-                            <div
-                                v-if="row.ports"
-                                class="container-port-list"
-                                :class="{ 'is-card': columnViewMode === 'card' }"
-                            >
-                                <el-tooltip
-                                    v-for="item in row.ports.slice(0, 2)"
-                                    :key="item"
-                                    :hide-after="20"
-                                    :content="item"
-                                    v-bind="TABLE_TOOLTIP_OPTIONS"
-                                >
-                                    <el-button
-                                        v-if="item.indexOf('->') !== -1"
-                                        @click="goDashboard(item)"
-                                        icon="Position"
-                                        plain
-                                        size="small"
-                                    >
-                                        {{ item }}
-                                    </el-button>
-                                    <el-button v-else plain size="small">{{ item }}</el-button>
-                                </el-tooltip>
-                                <el-button v-if="row.ports.length > 2" plain size="small" @click="openPorts(row)">
-                                    +{{ row.ports.length - 2 }}
-                                </el-button>
-                            </div>
-                            <div v-else class="container-port-empty"></div>
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        min-width="200"
-                        :label="$t('commons.table.description')"
-                        card-type="description"
-                        prop="description"
-                        show-overflow-tooltip
-                    >
-                        <template #default="{ row }">
-                            <fu-input-rw-switch
-                                v-model="row.description"
-                                v-permission
-                                @enter="changePinned(row, false)"
-                                @blur="changePinned(row, false)"
-                            />
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        :label="$t('container.upTime')"
-                        card-type="description"
-                        min-width="200"
-                        show-overflow-tooltip
-                        prop="runTime"
+                        min-width="180"
+                        prop="imageName"
                     />
                     <!-- The API sorts by createdAt; the row field is named createTime. -->
                     <el-table-column
