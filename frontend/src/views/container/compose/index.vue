@@ -4,507 +4,465 @@
             v-model:isActive="isActive"
             v-model:isExist="isExist"
             v-model:loading="loading"
-            @search="search(true)"
+            @search="search"
         />
 
         <LayoutContent v-if="isExist" :title="$t('container.compose', 2)" :class="{ mask: !isActive }">
-            <template #leftToolBar>
-                <el-button v-permission type="primary" @click="onOpenDialog()">
-                    {{ $t('commons.button.create') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onImportCompose()">
-                    {{ $t('commons.button.import') }}
-                </el-button>
-            </template>
-            <template #rightToolBar>
-                <TableSearch @search="search()" v-model:searchName="searchName" />
-                <el-tooltip
-                    :content="includeAppStore ? $t('container.includeAppstore') : $t('container.excludeAppstore')"
-                >
-                    <el-button
-                        :type="includeAppStore ? '' : 'primary'"
-                        @click="searchWithAppShow(!includeAppStore)"
-                        :icon="includeAppStore ? 'View' : 'Hide'"
-                    />
-                </el-tooltip>
-                <TableRefresh @search="search()" />
-                <TableSetting title="container-refresh" @search="refresh()" />
+            <template #title>
+                <div class="dp-page">
+                    <div class="dp-breadcrumb">
+                        <span>{{ $t('menu.container', 2) }}</span>
+                        <span class="dp-breadcrumb-sep">/</span>
+                        <span class="dp-breadcrumb-current">编排列表</span>
+                    </div>
+                    <div class="dp-header">
+                        <div class="dp-title">编排列表</div>
+                        <div class="dp-header-actions">
+                            <el-button v-permission type="primary" @click="onOpenDialog()">
+                                {{ $t('commons.button.create') }}
+                            </el-button>
+                            <el-button v-permission @click="onImportCompose()">
+                                {{ $t('commons.button.import') }}
+                            </el-button>
+                        </div>
+                    </div>
+                    <div class="dp-filter" v-if="!filterCollapsed">
+                        <div class="dp-filter-item">
+                            <label>名称</label>
+                            <el-input
+                                v-model="searchName"
+                                clearable
+                                placeholder="请输入"
+                                @keyup.enter="search()"
+                                @clear="search()"
+                            />
+                        </div>
+                        <div class="dp-filter-actions">
+                            <el-button @click="onResetFilter">重置</el-button>
+                            <el-button type="primary" @click="search()">查询</el-button>
+                            <el-button link type="primary" @click="filterCollapsed = true">
+                                收起
+                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
+                            </el-button>
+                        </div>
+                    </div>
+                    <div class="dp-filter-collapsed" v-else>
+                        <el-button link type="primary" @click="filterCollapsed = false">
+                            展开筛选
+                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
+                        </el-button>
+                    </div>
+                </div>
             </template>
             <template #main>
-                <el-row v-if="data.length > 0 || isOnCreate" :gutter="20" class="row-box">
-                    <el-col :xs="24" :sm="24" :md="8" :lg="8" :xl="6">
-                        <el-card>
-                            <el-table
-                                :max-height="loadTableHeight()"
-                                :show-header="false"
-                                @row-click="(row, column, event) => loadDetail(row, true)"
-                                :data="data"
+                <ComplexTable
+                    :cache-pagination="false"
+                    :pagination-config="paginationConfig"
+                    :data="data"
+                    @search="search"
+                    row-key="name"
+                    style="width: 100%"
+                    :heightDiff="300"
+                >
+                    <template #toolbar>
+                        <div class="dp-table-toolbar">
+                            <el-tooltip
+                                :content="
+                                    includeAppStore
+                                        ? $t('container.includeAppstore')
+                                        : $t('container.excludeAppstore')
+                                "
                             >
-                                <el-table-column prop="name">
-                                    <template #default="{ row }">
-                                        <div
-                                            class="compose-item"
-                                            :class="{ 'is-active': currentCompose?.name === row.name && !isOnCreate }"
-                                        >
-                                            <div class="font-medium text-base compose-title">
-                                                <span class="compose-title__name">{{ row.name }}</span>
-                                                <el-tooltip
-                                                    v-if="!row.composeFileExists"
-                                                    :content="$t('container.composeFileMissing')"
-                                                >
-                                                    <el-button link icon="WarningFilled" @click.stop>
-                                                        <WarningFilled />
-                                                    </el-button>
-                                                </el-tooltip>
-                                                <el-tooltip
-                                                    :content="
-                                                        row.isPinned
-                                                            ? $t('commons.table.unpin')
-                                                            : $t('commons.table.pin')
-                                                    "
-                                                >
-                                                    <el-button
-                                                        class="compose-pin-button"
-                                                        :class="{ 'is-pinned': row.isPinned }"
-                                                        link
-                                                        :type="row.isPinned ? 'warning' : 'info'"
-                                                        v-permission
-                                                        @click.stop="changePinned(row)"
-                                                    >
-                                                        <svg-icon iconName="p-pushpin" className="compose-pin-icon" />
-                                                    </el-button>
-                                                </el-tooltip>
-                                            </div>
-                                            <div class="mb-1">
-                                                <el-text class="w-12" link size="small" type="info">
-                                                    {{ loadFrom(row) }}
-                                                </el-text>
-                                                <el-divider direction="vertical" />
-                                                <el-text link size="small" type="info" class="ml-2">
-                                                    {{ row.createdAt }}
-                                                </el-text>
-                                                <el-divider direction="vertical" />
-                                                <el-text
-                                                    link
-                                                    v-if="row.containerCount === 0"
-                                                    type="danger"
-                                                    size="small"
-                                                >
-                                                    {{ $t('container.exited') }}
-                                                </el-text>
-                                                <el-text
-                                                    link
-                                                    v-else
-                                                    :type="
-                                                        row.containerCount === row.runningCount ? 'success' : 'warning'
-                                                    "
-                                                    size="small"
-                                                >
-                                                    {{
-                                                        $t('container.running', [row.runningCount, row.containerCount])
-                                                    }}
-                                                </el-text>
-                                            </div>
-                                            <div class="compose-actions" @click.stop>
-                                                <el-dropdown placement="bottom">
-                                                    <Status
-                                                        v-permission
-                                                        :status="getComposeStatus(row)"
-                                                        :operate="true"
-                                                    />
-                                                    <template #dropdown>
-                                                        <el-dropdown-menu>
-                                                            <el-dropdown-item
-                                                                :disabled="
-                                                                    row.containerCount === row.runningCount &&
-                                                                    row.runningCount > 0
-                                                                "
-                                                                @click="handleComposeOperate('up', row)"
-                                                            >
-                                                                {{ $t('commons.operate.start') }}
-                                                            </el-dropdown-item>
-                                                            <el-dropdown-item
-                                                                :disabled="row.runningCount === 0"
-                                                                @click="handleComposeOperate('stop', row)"
-                                                            >
-                                                                {{ $t('commons.operate.stop') }}
-                                                            </el-dropdown-item>
-                                                            <el-dropdown-item
-                                                                @click="handleComposeOperate('restart', row)"
-                                                            >
-                                                                {{ $t('commons.button.restart') }}
-                                                            </el-dropdown-item>
-                                                            <el-dropdown-item
-                                                                @click="handleComposeOperate('rebuild', row)"
-                                                            >
-                                                                {{ $t('commons.operate.rebuild') }}
-                                                            </el-dropdown-item>
-                                                        </el-dropdown-menu>
-                                                    </template>
-                                                </el-dropdown>
-                                                <el-button
-                                                    v-permission:view="'host_file_view'"
-                                                    plain
-                                                    round
-                                                    size="small"
-                                                    class="round-btn ml-3"
-                                                    :disabled="!row?.workdir"
-                                                    @click="openComposeFolder(row)"
-                                                >
-                                                    {{ $t('home.dir') }}
-                                                </el-button>
-                                                <el-button
-                                                    plain
-                                                    round
-                                                    size="small"
-                                                    class="round-btn"
-                                                    v-permission
-                                                    @click="onBackupList(row)"
-                                                >
-                                                    {{ $t('commons.button.backup') }}
-                                                </el-button>
-                                                <el-button
-                                                    plain
-                                                    round
-                                                    size="small"
-                                                    class="round-btn"
-                                                    v-permission
-                                                    @click="onDelete(row)"
-                                                >
-                                                    {{ $t('commons.operate.delete') }}
-                                                </el-button>
-                                            </div>
-                                        </div>
-                                    </template>
-                                </el-table-column>
-                            </el-table>
-                        </el-card>
-                    </el-col>
-                    <el-col :xs="24" :sm="24" :md="16" :lg="16" :xl="18">
-                        <el-card v-if="currentCompose && !isOnCreate" v-loading="detailLoading">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center gap-2.5">
-                                    <span class="text-base font-medium">{{ currentCompose.name }}</span>
-                                    <el-tag size="small" effect="plain" round>
-                                        {{ loadFrom(currentCompose) }}
-                                    </el-tag>
-                                    <el-divider direction="vertical" />
-                                    <el-text size="small" type="info">{{ currentCompose.createdAt }}</el-text>
-                                </div>
-                                <el-tag v-if="currentCompose.containerCount === 0" type="danger" effect="light" round>
-                                    {{ $t('container.exited') }}
-                                </el-tag>
-                                <el-tag
-                                    v-else
-                                    :type="
-                                        currentCompose.containerCount === currentCompose.runningCount
-                                            ? 'success'
-                                            : 'warning'
-                                    "
-                                    effect="light"
-                                    round
-                                >
-                                    {{
-                                        $t('container.running', [
-                                            currentCompose.runningCount,
-                                            currentCompose.containerCount,
-                                        ])
-                                    }}
-                                </el-tag>
-                            </div>
-
-                            <el-divider class="!my-3" />
-
-                            <el-table
-                                :tooltip-options="TABLE_OVERFLOW_TOOLTIP_OPTIONS"
-                                v-if="composeContainers.length > 0"
-                                :data="tableData"
-                                size="small"
-                                max-height="230"
-                                stripe
-                                class="compose-container-table"
-                            >
-                                <el-table-column
-                                    :label="$t('commons.table.name')"
-                                    prop="name"
-                                    show-overflow-tooltip
-                                    fixed="left"
-                                >
-                                    <template #default="{ row }">
-                                        <el-text type="primary" class="cursor-pointer" @click="onInspectContainer(row)">
-                                            {{ row.name }}
-                                        </el-text>
-                                    </template>
-                                </el-table-column>
-                                <el-table-column :label="$t('commons.table.status')" prop="state" width="120">
-                                    <template #default="{ row }">
-                                        <Status :key="row.state" :status="row.state"></Status>
-                                    </template>
-                                </el-table-column>
-                                <el-table-column :label="$t('container.source')" show-overflow-tooltip prop="resource">
-                                    <template #default="{ row }">
-                                        <div v-if="row.hasLoad">
-                                            <div class="source-font">CPU: {{ row.cpuPercent.toFixed(2) }}%</div>
-                                            <div class="float-left source-font">
-                                                {{ $t('monitor.memory') }}: {{ row.memoryPercent.toFixed(2) }}%
-                                            </div>
-                                            <el-popover placement="right" width="500px" class="float-right">
-                                                <template #reference>
-                                                    <svg-icon
-                                                        iconName="p-xiangqing"
-                                                        className="resource-detail-icon"
-                                                    ></svg-icon>
-                                                </template>
-                                                <template #default>
-                                                    <el-descriptions
-                                                        direction="vertical"
-                                                        border
-                                                        :column="3"
-                                                        size="small"
-                                                    >
-                                                        <el-descriptions-item :label="$t('container.cpuUsage')">
-                                                            {{ computeCPU(row.cpuTotalUsage) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item :label="$t('container.cpuTotal')">
-                                                            {{ computeCPU(row.systemUsage) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item :label="$t('container.core')">
-                                                            {{ row.percpuUsage }}
-                                                        </el-descriptions-item>
-
-                                                        <el-descriptions-item :label="$t('container.memUsage')">
-                                                            {{ computeSizeForDocker(row.memoryUsage) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item :label="$t('container.memCache')">
-                                                            {{ computeSizeForDocker(row.memoryCache) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item :label="$t('container.memTotal')">
-                                                            {{ computeSizeForDocker(row.memoryLimit) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item v-if="row.hasLoadSize">
-                                                            <template #label>
-                                                                {{ $t('container.sizeRw') }}
-                                                                <el-tooltip :content="$t('container.sizeRwHelper')">
-                                                                    <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                                                </el-tooltip>
-                                                            </template>
-                                                            {{ computeSize2(row.sizeRw) }}
-                                                        </el-descriptions-item>
-                                                        <el-descriptions-item
-                                                            :label="$t('container.sizeRootFs')"
-                                                            v-if="row.hasLoadSize"
-                                                        >
-                                                            <template #label>
-                                                                {{ $t('container.sizeRootFs') }}
-                                                                <el-tooltip :content="$t('container.sizeRootFsHelper')">
-                                                                    <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                                                </el-tooltip>
-                                                            </template>
-                                                            {{ computeSize2(row.sizeRootFs) }}
-                                                        </el-descriptions-item>
-                                                    </el-descriptions>
-
-                                                    <el-button
-                                                        class="mt-2"
-                                                        v-if="!row.hasLoadSize"
-                                                        size="small"
-                                                        link
-                                                        type="primary"
-                                                        @click="loadSize(row)"
-                                                    >
-                                                        {{ $t('container.loadSize') }}
-                                                    </el-button>
-                                                </template>
-                                            </el-popover>
-                                        </div>
-                                        <div v-if="!row.hasLoad">
-                                            <el-button link loading></el-button>
-                                        </div>
-                                    </template>
-                                </el-table-column>
-                                <el-table-column :label="$t('commons.table.operate')" width="160">
-                                    <template #default="{ row }">
-                                        <el-button
-                                            type="primary"
-                                            link
-                                            :disabled="!isAdminOrNodeAdmin"
-                                            @click="onOpenTerminal(row)"
-                                        >
-                                            {{ $t('menu.terminal') }}
-                                        </el-button>
-                                        <el-button type="primary" link @click="onOpenLog(row)">
-                                            {{ $t('commons.button.log') }}
-                                        </el-button>
-                                    </template>
-                                </el-table-column>
-                            </el-table>
-
-                            <el-divider v-if="composeContainers.length > 0" class="!my-2" />
-
-                            <div class="flex items-center justify-between mb-2">
-                                <el-radio-group v-model="showType">
-                                    <el-radio-button value="compose">{{ $t('container.compose') }}</el-radio-button>
-                                    <el-radio-button value="log">{{ $t('commons.button.log') }}</el-radio-button>
-                                    <el-radio-button value="env">{{ $t('container.env') }}</el-radio-button>
-                                </el-radio-group>
                                 <el-button
-                                    v-if="showType !== 'log' && !(showType === 'env' && isAppStoreCompose)"
-                                    v-permission
-                                    type="primary"
-                                    :disabled="detailLoading || !composeContent"
-                                    @click="onSubmitEdit"
+                                    :type="includeAppStore ? '' : 'primary'"
+                                    @click="searchWithAppShow(!includeAppStore)"
+                                    :icon="includeAppStore ? 'View' : 'Hide'"
+                                />
+                            </el-tooltip>
+                            <TableRefresh @search="search()" />
+                            <TableSetting title="container-refresh" @search="refresh()" />
+                        </div>
+                    </template>
+                    <el-table-column label="名称" min-width="220" prop="name" show-overflow-tooltip>
+                        <template #default="{ row }">
+                            <div class="dp-name-cell">
+                                <el-text type="primary" class="cursor-pointer" @click="openDetail(row)">
+                                    {{ row.name }}
+                                </el-text>
+                                <el-tooltip
+                                    v-if="!row.composeFileExists"
+                                    :content="$t('container.composeFileMissing')"
                                 >
-                                    {{ $t('commons.button.save') }}
-                                </el-button>
-                            </div>
-                            <el-select
-                                class="p-w-300 mb-2"
-                                v-model="currentYamlPath"
-                                @change="inspectCompose(currentCompose.name, currentYamlPath)"
-                                v-if="currentCompose.path.indexOf(',') !== -1"
-                            >
-                                <template #prefix>{{ $t('container.composeFile') }}</template>
-                                <el-option
-                                    v-for="item in currentCompose.path.split(',')"
-                                    :key="item"
-                                    :value="item"
-                                    :label="item.split('/').pop()"
-                                />
-                            </el-select>
-                            <div v-show="showType === 'compose'">
-                                <el-alert
-                                    v-if="!currentCompose.composeFileExists"
-                                    :title="$t('container.composeFileMissing')"
-                                    type="warning"
-                                    :closable="false"
-                                    show-icon
-                                />
-                                <CodemirrorPro
-                                    v-else
-                                    v-model="composeContent"
-                                    mode="yaml"
-                                    :heightDiff="475"
-                                    :placeholder="$t('container.composeContentPlaceholder')"
-                                />
-                            </div>
-
-                            <div v-show="showType === 'log'">
-                                <el-alert
-                                    v-if="!currentCompose.composeFileExists"
-                                    :title="$t('container.composeFileMissing')"
-                                    type="warning"
-                                    :closable="false"
-                                    show-icon
-                                />
-                                <ContainerLog
-                                    v-else
-                                    :key="currentCompose.path"
-                                    :compose="currentCompose.path"
-                                    :resource="currentCompose.name"
-                                    :highlightDiff="450"
-                                    :defaultFollow="true"
-                                />
-                            </div>
-
-                            <div v-show="showType === 'env'">
-                                <el-input
-                                    placeholder="key=value"
-                                    type="textarea"
-                                    :rows="18"
-                                    :readonly="isAppStoreCompose"
-                                    v-model="env"
-                                />
-                                <span v-if="isAppStoreCompose" class="input-help">
-                                    {{ $t('container.composeEnvHelper2') }}
-                                </span>
-                            </div>
-                        </el-card>
-                        <el-card v-else>
-                            <el-form
-                                ref="formRef"
-                                @submit.prevent
-                                label-position="top"
-                                :model="form"
-                                :rules="rules"
-                                v-loading="detailLoading"
-                            >
-                                <el-form-item :label="$t('app.source')">
-                                    <el-radio-group v-model="form.from" @change="onEdit('form')">
-                                        <el-radio value="edit">{{ $t('commons.button.edit') }}</el-radio>
-                                        <el-radio value="path">{{ $t('container.pathSelect') }}</el-radio>
-                                        <el-radio value="template">{{ $t('container.composeTemplate') }}</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                                <el-form-item v-if="form.from === 'path'" prop="path">
-                                    <el-input
-                                        @change="loadDir(form.path)"
-                                        :placeholder="$t('commons.example') + '/tmp/docker-compose.yml'"
-                                        v-model="form.path"
+                                    <el-button link @click.stop>
+                                        <WarningFilled />
+                                    </el-button>
+                                </el-tooltip>
+                                <el-tooltip
+                                    :content="row.isPinned ? $t('commons.table.unpin') : $t('commons.table.pin')"
+                                >
+                                    <el-button
+                                        class="compose-pin-button"
+                                        :class="{ 'is-pinned': row.isPinned }"
+                                        link
+                                        size="small"
+                                        :type="row.isPinned ? 'warning' : 'info'"
+                                        v-permission
+                                        @click.stop="changePinned(row)"
                                     >
-                                        <template #prepend>
-                                            <el-button icon="Folder" @click="fileRef.acceptParams({ dir: false })" />
-                                        </template>
-                                    </el-input>
-                                </el-form-item>
-                                <el-form-item v-if="form.from === 'template'" prop="template">
-                                    <el-select v-model="form.template" @change="onEdit('template')">
-                                        <template #prefix>{{ $t('container.template') }}</template>
-                                        <el-option
-                                            v-for="item in templateOptions"
-                                            :key="item.id"
-                                            :value="item.id"
-                                            :label="item.name"
-                                        />
-                                    </el-select>
-                                </el-form-item>
-                                <el-form-item v-if="form.from === 'edit' || form.from === 'template'" prop="dirName">
-                                    <el-input @input="changePath" @change="onEdit('')" v-model.trim="form.dirName">
-                                        <template #prefix>
-                                            <span style="margin-right: 8px">{{ $t('commons.table.name') }}</span>
-                                        </template>
-                                    </el-input>
-                                    <span class="input-help">
-                                        {{ $t('container.composePathHelper', [composeFile, form.dirName]) }}
-                                    </span>
-                                </el-form-item>
-                                <el-form-item v-if="form.from === 'path'" prop="name">
-                                    <el-input v-model.trim="form.name">
-                                        <template #prefix>
-                                            <span style="margin-right: 8px">{{ $t('commons.table.name') }}</span>
-                                        </template>
-                                    </el-input>
-                                    <span class="input-help">
-                                        {{ $t('container.composeNamePriorityHelper') }}
-                                    </span>
-                                </el-form-item>
-                                <el-form-item>
-                                    <div v-if="form.from === 'edit' || form.from === 'template'" class="w-full">
-                                        <CodemirrorPro
-                                            v-model="form.file"
-                                            :placeholder="$t('container.composeContentPlaceholder')"
-                                            mode="yaml"
-                                            :heightDiff="400"
-                                        ></CodemirrorPro>
-                                    </div>
-                                </el-form-item>
-                                <span class="envTitle">{{ $t('container.env') }}</span>
-                                <el-input placeholder="key=value" type="textarea" :rows="3" v-model="form.env" />
-                                <span class="envTitle">{{ $t('commons.button.set') }}</span>
-                                <el-form-item>
-                                    <el-checkbox v-model="form.forcePull" :label="$t('container.forcePull')" />
-                                    <span class="input-help">{{ $t('container.forcePullHelper') }}</span>
-                                </el-form-item>
-                            </el-form>
-
-                            <el-button v-permission type="primary" class="mt-2" @click="onSubmit(formRef)">
-                                {{ $t('commons.button.save') }}
-                            </el-button>
-                        </el-card>
-                    </el-col>
-                </el-row>
-                <el-empty v-else :description="$t('commons.msg.noneData')" />
+                                        <svg-icon iconName="p-pushpin" className="compose-pin-icon" />
+                                    </el-button>
+                                </el-tooltip>
+                            </div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="类型" min-width="110" prop="createdBy">
+                        <template #default="{ row }">
+                            <span class="dp-desc-cell">{{ loadFrom(row) }}</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="状态" min-width="120">
+                        <template #default="{ row }">
+                            <Status :status="getComposeStatus(row)" />
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="容器数" min-width="100">
+                        <template #default="{ row }">
+                            <span v-if="row.containerCount === 0" class="dp-empty">—</span>
+                            <span v-else>{{ row.runningCount }} / {{ row.containerCount }}</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="创建时间" prop="createdAt" min-width="180" show-overflow-tooltip />
+                    <fu-table-operations
+                        width="200px"
+                        :ellipsis="2"
+                        :buttons="buttons"
+                        :label="$t('commons.table.operate')"
+                        :fixed="isMobile ? false : 'right'"
+                        prop="operate"
+                    />
+                </ComplexTable>
             </template>
         </LayoutContent>
+
+        <el-drawer
+            v-model="drawerVisible"
+            :size="isMobile ? '100%' : '70%'"
+            :title="drawerTitle"
+            destroy-on-close
+            class="compose-drawer"
+            @closed="onDrawerClosed"
+        >
+            <div v-if="isOnCreate">
+                <el-form
+                    ref="formRef"
+                    @submit.prevent
+                    label-position="top"
+                    :model="form"
+                    :rules="rules"
+                    v-loading="detailLoading"
+                >
+                    <el-form-item :label="$t('app.source')">
+                        <el-radio-group v-model="form.from" @change="onEdit('form')">
+                            <el-radio value="edit">{{ $t('commons.button.edit') }}</el-radio>
+                            <el-radio value="path">{{ $t('container.pathSelect') }}</el-radio>
+                            <el-radio value="template">{{ $t('container.composeTemplate') }}</el-radio>
+                        </el-radio-group>
+                    </el-form-item>
+                    <el-form-item v-if="form.from === 'path'" prop="path">
+                        <el-input
+                            @change="loadDir(form.path)"
+                            :placeholder="$t('commons.example') + '/tmp/docker-compose.yml'"
+                            v-model="form.path"
+                        >
+                            <template #prepend>
+                                <el-button icon="Folder" @click="fileRef.acceptParams({ dir: false })" />
+                            </template>
+                        </el-input>
+                    </el-form-item>
+                    <el-form-item v-if="form.from === 'template'" prop="template">
+                        <el-select v-model="form.template" @change="onEdit('template')">
+                            <template #prefix>{{ $t('container.template') }}</template>
+                            <el-option
+                                v-for="item in templateOptions"
+                                :key="item.id"
+                                :value="item.id"
+                                :label="item.name"
+                            />
+                        </el-select>
+                    </el-form-item>
+                    <el-form-item v-if="form.from === 'edit' || form.from === 'template'" prop="dirName">
+                        <el-input @input="changePath" @change="onEdit('')" v-model.trim="form.dirName">
+                            <template #prefix>
+                                <span style="margin-right: 8px">{{ $t('commons.table.name') }}</span>
+                            </template>
+                        </el-input>
+                        <span class="input-help">
+                            {{ $t('container.composePathHelper', [composeFile, form.dirName]) }}
+                        </span>
+                    </el-form-item>
+                    <el-form-item v-if="form.from === 'path'" prop="name">
+                        <el-input v-model.trim="form.name">
+                            <template #prefix>
+                                <span style="margin-right: 8px">{{ $t('commons.table.name') }}</span>
+                            </template>
+                        </el-input>
+                        <span class="input-help">
+                            {{ $t('container.composeNamePriorityHelper') }}
+                        </span>
+                    </el-form-item>
+                    <el-form-item>
+                        <div v-if="form.from === 'edit' || form.from === 'template'" class="w-full">
+                            <CodemirrorPro
+                                v-model="form.file"
+                                :placeholder="$t('container.composeContentPlaceholder')"
+                                mode="yaml"
+                                :heightDiff="400"
+                            ></CodemirrorPro>
+                        </div>
+                    </el-form-item>
+                    <span class="envTitle">{{ $t('container.env') }}</span>
+                    <el-input placeholder="key=value" type="textarea" :rows="3" v-model="form.env" />
+                    <span class="envTitle">{{ $t('commons.button.set') }}</span>
+                    <el-form-item>
+                        <el-checkbox v-model="form.forcePull" :label="$t('container.forcePull')" />
+                        <span class="input-help">{{ $t('container.forcePullHelper') }}</span>
+                    </el-form-item>
+                </el-form>
+
+                <el-button v-permission type="primary" class="mt-2" @click="onSubmit(formRef)">
+                    {{ $t('commons.button.save') }}
+                </el-button>
+            </div>
+
+            <div v-else-if="currentCompose" v-loading="detailLoading">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-base font-medium">{{ currentCompose.name }}</span>
+                        <el-tag size="small" effect="plain" round>
+                            {{ loadFrom(currentCompose) }}
+                        </el-tag>
+                        <el-divider direction="vertical" />
+                        <el-text size="small" type="info">{{ currentCompose.createdAt }}</el-text>
+                    </div>
+                    <el-tag v-if="currentCompose.containerCount === 0" type="danger" effect="light" round>
+                        {{ $t('container.exited') }}
+                    </el-tag>
+                    <el-tag
+                        v-else
+                        :type="
+                            currentCompose.containerCount === currentCompose.runningCount ? 'success' : 'warning'
+                        "
+                        effect="light"
+                        round
+                    >
+                        {{
+                            $t('container.running', [currentCompose.runningCount, currentCompose.containerCount])
+                        }}
+                    </el-tag>
+                </div>
+
+                <el-divider class="!my-3" />
+
+                <el-table
+                    :tooltip-options="TABLE_OVERFLOW_TOOLTIP_OPTIONS"
+                    v-if="composeContainers.length > 0"
+                    :data="tableData"
+                    size="small"
+                    max-height="230"
+                    stripe
+                    class="compose-container-table"
+                >
+                    <el-table-column
+                        :label="$t('commons.table.name')"
+                        prop="name"
+                        show-overflow-tooltip
+                        fixed="left"
+                    >
+                        <template #default="{ row }">
+                            <el-text type="primary" class="cursor-pointer" @click="onInspectContainer(row)">
+                                {{ row.name }}
+                            </el-text>
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="$t('commons.table.status')" prop="state" width="120">
+                        <template #default="{ row }">
+                            <Status :key="row.state" :status="row.state"></Status>
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="$t('container.source')" show-overflow-tooltip prop="resource">
+                        <template #default="{ row }">
+                            <div v-if="row.hasLoad">
+                                <div class="source-font">CPU: {{ row.cpuPercent.toFixed(2) }}%</div>
+                                <div class="float-left source-font">
+                                    {{ $t('monitor.memory') }}: {{ row.memoryPercent.toFixed(2) }}%
+                                </div>
+                                <el-popover placement="right" width="500px" class="float-right">
+                                    <template #reference>
+                                        <svg-icon
+                                            iconName="p-xiangqing"
+                                            className="resource-detail-icon"
+                                        ></svg-icon>
+                                    </template>
+                                    <template #default>
+                                        <el-descriptions direction="vertical" border :column="3" size="small">
+                                            <el-descriptions-item :label="$t('container.cpuUsage')">
+                                                {{ computeCPU(row.cpuTotalUsage) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item :label="$t('container.cpuTotal')">
+                                                {{ computeCPU(row.systemUsage) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item :label="$t('container.core')">
+                                                {{ row.percpuUsage }}
+                                            </el-descriptions-item>
+
+                                            <el-descriptions-item :label="$t('container.memUsage')">
+                                                {{ computeSizeForDocker(row.memoryUsage) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item :label="$t('container.memCache')">
+                                                {{ computeSizeForDocker(row.memoryCache) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item :label="$t('container.memTotal')">
+                                                {{ computeSizeForDocker(row.memoryLimit) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item v-if="row.hasLoadSize">
+                                                <template #label>
+                                                    {{ $t('container.sizeRw') }}
+                                                    <el-tooltip :content="$t('container.sizeRwHelper')">
+                                                        <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                                    </el-tooltip>
+                                                </template>
+                                                {{ computeSize2(row.sizeRw) }}
+                                            </el-descriptions-item>
+                                            <el-descriptions-item
+                                                :label="$t('container.sizeRootFs')"
+                                                v-if="row.hasLoadSize"
+                                            >
+                                                <template #label>
+                                                    {{ $t('container.sizeRootFs') }}
+                                                    <el-tooltip :content="$t('container.sizeRootFsHelper')">
+                                                        <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                                    </el-tooltip>
+                                                </template>
+                                                {{ computeSize2(row.sizeRootFs) }}
+                                            </el-descriptions-item>
+                                        </el-descriptions>
+
+                                        <el-button
+                                            class="mt-2"
+                                            v-if="!row.hasLoadSize"
+                                            size="small"
+                                            link
+                                            type="primary"
+                                            @click="loadSize(row)"
+                                        >
+                                            {{ $t('container.loadSize') }}
+                                        </el-button>
+                                    </template>
+                                </el-popover>
+                            </div>
+                            <div v-if="!row.hasLoad">
+                                <el-button link loading></el-button>
+                            </div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column :label="$t('commons.table.operate')" width="160">
+                        <template #default="{ row }">
+                            <el-button
+                                type="primary"
+                                link
+                                :disabled="!isAdminOrNodeAdmin"
+                                @click="onOpenTerminal(row)"
+                            >
+                                {{ $t('menu.terminal') }}
+                            </el-button>
+                            <el-button type="primary" link @click="onOpenLog(row)">
+                                {{ $t('commons.button.log') }}
+                            </el-button>
+                        </template>
+                    </el-table-column>
+                </el-table>
+
+                <el-divider v-if="composeContainers.length > 0" class="!my-2" />
+
+                <div class="flex items-center justify-between mb-2">
+                    <el-radio-group v-model="showType">
+                        <el-radio-button value="compose">{{ $t('container.compose') }}</el-radio-button>
+                        <el-radio-button value="log">{{ $t('commons.button.log') }}</el-radio-button>
+                        <el-radio-button value="env">{{ $t('container.env') }}</el-radio-button>
+                    </el-radio-group>
+                    <el-button
+                        v-if="showType !== 'log' && !(showType === 'env' && isAppStoreCompose)"
+                        v-permission
+                        type="primary"
+                        :disabled="detailLoading || !composeContent"
+                        @click="onSubmitEdit"
+                    >
+                        {{ $t('commons.button.save') }}
+                    </el-button>
+                </div>
+                <el-select
+                    class="p-w-300 mb-2"
+                    v-model="currentYamlPath"
+                    @change="inspectCompose(currentCompose.name, currentYamlPath)"
+                    v-if="currentCompose.path.indexOf(',') !== -1"
+                >
+                    <template #prefix>{{ $t('container.composeFile') }}</template>
+                    <el-option
+                        v-for="item in currentCompose.path.split(',')"
+                        :key="item"
+                        :value="item"
+                        :label="item.split('/').pop()"
+                    />
+                </el-select>
+                <div v-show="showType === 'compose'">
+                    <el-alert
+                        v-if="!currentCompose.composeFileExists"
+                        :title="$t('container.composeFileMissing')"
+                        type="warning"
+                        :closable="false"
+                        show-icon
+                    />
+                    <CodemirrorPro
+                        v-else
+                        v-model="composeContent"
+                        mode="yaml"
+                        :heightDiff="475"
+                        :placeholder="$t('container.composeContentPlaceholder')"
+                    />
+                </div>
+
+                <div v-show="showType === 'log'">
+                    <el-alert
+                        v-if="!currentCompose.composeFileExists"
+                        :title="$t('container.composeFileMissing')"
+                        type="warning"
+                        :closable="false"
+                        show-icon
+                    />
+                    <ContainerLog
+                        v-else
+                        :key="currentCompose.path"
+                        :compose="currentCompose.path"
+                        :resource="currentCompose.name"
+                        :highlightDiff="450"
+                        :defaultFollow="true"
+                    />
+                </div>
+
+                <div v-show="showType === 'env'">
+                    <el-input
+                        placeholder="key=value"
+                        type="textarea"
+                        :rows="18"
+                        :readonly="isAppStoreCompose"
+                        v-model="env"
+                    />
+                    <span v-if="isAppStoreCompose" class="input-help">
+                        {{ $t('container.composeEnvHelper2') }}
+                    </span>
+                </div>
+            </div>
+        </el-drawer>
 
         <TaskLog ref="taskLogRef" width="70%">
             <template #task-footer>
@@ -513,19 +471,19 @@
             </template>
         </TaskLog>
         <FileList ref="fileRef" @choose="loadDir" />
-        <DeleteDialog @search="search(true)" ref="dialogDelRef" />
+        <DeleteDialog @search="search" ref="dialogDelRef" />
         <ContainerInspectDialog ref="containerInspectRef" />
         <TerminalDialog ref="terminalDialogRef" />
         <ContainerLogDialog ref="containerLogDialogRef" :highlightDiff="210" />
-        <Backups ref="dialogBackupRef" @close="search(true)" />
-        <Uploads ref="uploadRef" @close="search(true)" />
+        <Backups ref="dialogBackupRef" @close="search" />
+        <Uploads ref="uploadRef" @close="search" />
     </div>
 </template>
 
 <script lang="ts" setup>
 import { TABLE_OVERFLOW_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
-import { computed, h, ref } from 'vue';
+import { computed, h, reactive, ref, toRef } from 'vue';
 import CodemirrorPro from '@/components/codemirror-pro/index.vue';
 import ContainerLog from '@/components/log/container/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
@@ -556,16 +514,19 @@ import { routerToFileWithPath } from '@/utils/router';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { computeCPU, computeSize2, computeSizeForDocker } from '@/utils/size';
 import { newUUID } from '@/utils/id';
+import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
 import { Rules } from '@/global/form-rules';
 import { loadBaseDir } from '@/api/modules/setting';
 import { ElCheckbox, ElForm } from 'element-plus';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 
-const { currentNode, isAdminOrNodeAdmin } = useGlobalStore();
+const { currentNode, isAdminOrNodeAdmin, isMobile } = useGlobalStore();
 
 const data = ref<any[]>([]);
 const loading = ref(false);
 const detailLoading = ref(false);
+const filterCollapsed = ref(false);
+const drawerVisible = ref(false);
 const currentCompose = ref<Container.ComposeInfo | null>(null);
 const currentYamlPath = ref('');
 const composeContainers = ref([]);
@@ -579,7 +540,16 @@ const dialogBackupRef = ref();
 const uploadRef = ref();
 
 const searchName = ref('');
-useSearchState('container/compose/index', { search: searchName }, { onRevisit: () => search() });
+const paginationConfig = reactive({
+    currentPage: 1,
+    pageSize: 20,
+    total: 0,
+});
+useSearchState(
+    'container/compose/index',
+    { search: searchName, page: toRef(paginationConfig, 'currentPage'), pageSize: toRef(paginationConfig, 'pageSize') },
+    { onRevisit: () => search() },
+);
 const includeAppStore = ref(localStorage.getItem('includeAppStore') !== 'false');
 const showType = ref('compose');
 const containerStats = ref<any[]>([]);
@@ -625,6 +595,10 @@ const rules = computed(() => ({
 const isActive = ref(false);
 const isExist = ref(false);
 const isAppStoreCompose = computed(() => currentCompose.value?.createdBy === 'Apps');
+const drawerTitle = computed(() => {
+    if (isOnCreate.value) return i18n.global.t('commons.button.create') + ' ' + i18n.global.t('container.compose');
+    return currentCompose.value?.name || i18n.global.t('container.compose');
+});
 
 const tableData = computed(() => {
     return composeContainers.value.map((container) => {
@@ -667,52 +641,47 @@ const getComposeStatus = (row: { containerCount: number; runningCount: number })
     return 'partial';
 };
 
-const loadTableHeight = () => {
-    if (currentCompose.value?.createdBy === '1Panel') {
-        return `calc(100vh - 120px)`;
-    } else {
-        return `calc(100vh - 240px)`;
-    }
-};
-
 const refresh = async () => {
     if (!isActive.value || !isExist.value) {
         return;
     }
     let params = {
         info: searchName.value,
-        page: 1,
-        pageSize: 100,
+        page: paginationConfig.currentPage,
+        pageSize: paginationConfig.pageSize,
         excludeAppStore: !includeAppStore.value,
     };
     await searchCompose(params).then((res) => {
         data.value = res.data.items || [];
+        paginationConfig.total = res.data.total;
     });
 };
 
-const search = async (withRefreshDetail?: boolean) => {
+const search = async () => {
     if (!isActive.value || !isExist.value) {
         return;
     }
     localStorage.setItem('includeAppStore', includeAppStore.value ? 'true' : 'false');
     let params = {
         info: searchName.value,
-        page: 1,
-        pageSize: 100,
+        page: paginationConfig.currentPage,
+        pageSize: paginationConfig.pageSize,
         excludeAppStore: !includeAppStore.value,
     };
     loading.value = true;
     await searchCompose(params)
         .then((res) => {
-            loading.value = false;
             data.value = res.data.items || [];
-            if (data.value.length > 0 && withRefreshDetail) {
-                loadDetail(data.value[0], true);
-            }
+            paginationConfig.total = res.data.total;
         })
         .finally(() => {
             loading.value = false;
         });
+};
+
+const onResetFilter = () => {
+    searchName.value = '';
+    search();
 };
 
 const searchWithAppShow = (item: boolean) => {
@@ -720,12 +689,22 @@ const searchWithAppShow = (item: boolean) => {
     search();
 };
 
+const openDetail = async (row: Container.ComposeInfo) => {
+    isOnCreate.value = false;
+    drawerVisible.value = true;
+    await loadDetail(row, true);
+};
+
+const onDrawerClosed = () => {
+    isOnCreate.value = false;
+};
+
 const changePinned = async (row: Container.ComposeInfo) => {
     await composePin({
         name: row.name,
         isPinned: !row.isPinned,
     });
-    await search(true);
+    await search();
     MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
 };
 
@@ -778,6 +757,7 @@ const loadContainerStats = async () => {
 
 const onOpenDialog = async () => {
     isOnCreate.value = true;
+    drawerVisible.value = true;
     loadTemplates();
     form.name = '';
     form.dirName = '';
@@ -849,7 +829,7 @@ const loadDir = async (path: string) => {
     });
 };
 const handleClose = () => {
-    search(true);
+    search();
     taskLogRef.value?.handleClose();
 };
 const closeTask = () => {
@@ -906,7 +886,7 @@ const handleComposeOperate = async (operation: 'up' | 'stop' | 'restart' | 'rebu
                 await search();
                 if (currentCompose.value) {
                     const updated = data.value.find((item) => item.name === currentCompose.value.name);
-                    if (updated) {
+                    if (updated && drawerVisible.value) {
                         await loadDetail(updated, true);
                     }
                 }
@@ -1000,6 +980,8 @@ const onSubmit = async (formEl: FormInstance | undefined) => {
                     await upCompose(form);
                     openTaskLog(form.taskID);
                     MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+                    drawerVisible.value = false;
+                    search();
                 }
             })
             .catch(() => {
@@ -1033,30 +1015,180 @@ const onOpenTerminal = (row: any) => {
 const onOpenLog = (row: any) => {
     containerLogDialogRef.value?.acceptParams({ container: row.name });
 };
+
+const buttons = [
+    {
+        label: i18n.global.t('commons.button.view'),
+        click: (row: Container.ComposeInfo) => {
+            openDetail(row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.operate.start'),
+        permission: true,
+        disabled: (row: any) => {
+            return row.containerCount === row.runningCount && row.runningCount > 0;
+        },
+        click: (row: any) => {
+            handleComposeOperate('up', row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.operate.stop'),
+        permission: true,
+        disabled: (row: any) => {
+            return row.runningCount === 0;
+        },
+        click: (row: any) => {
+            handleComposeOperate('stop', row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.button.restart'),
+        permission: true,
+        click: (row: any) => {
+            handleComposeOperate('restart', row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.operate.rebuild'),
+        permission: true,
+        click: (row: any) => {
+            handleComposeOperate('rebuild', row);
+        },
+    },
+    {
+        label: i18n.global.t('home.dir'),
+        permission: true,
+        disabled: (row: any) => {
+            return !row?.workdir;
+        },
+        click: (row: any) => {
+            openComposeFolder(row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.button.backup'),
+        permission: true,
+        click: (row: Container.ComposeInfo) => {
+            onBackupList(row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.operate.delete'),
+        permission: true,
+        click: (row: any) => {
+            onDelete(row);
+        },
+    },
+];
 </script>
 
 <style scoped lang="scss">
-.compose-item {
-    cursor: pointer;
+/* ---- dpanel-style compose page ---- */
+:deep(.el-button) {
+    border-radius: 6px;
 }
 
-.compose-title {
+.dp-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+}
+.dp-breadcrumb-sep {
+    color: var(--el-border-color);
+}
+.dp-breadcrumb-current {
+    color: var(--el-text-color-regular);
+}
+
+.dp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 32px;
+    color: var(--el-text-color-primary);
+}
+.dp-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dp-filter {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding: 16px;
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+}
+.dp-filter-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 300px;
+    max-width: 100%;
+
+    label {
+        font-size: 13px;
+        color: var(--el-text-color-regular);
+    }
+
+    :deep(.el-input__wrapper) {
+        border-radius: 6px;
+    }
+}
+.dp-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.dp-collapse-icon {
+    margin-left: 2px;
+    font-size: 12px;
+}
+.dp-filter-collapsed {
+    margin-top: 12px;
+}
+
+.dp-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 4px 0 8px;
+}
+
+.dp-name-cell {
     display: flex;
     align-items: center;
     gap: 4px;
-    transition: color 0.15s;
-}
-
-.compose-title__name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+}
+.dp-desc-cell {
+    color: var(--el-text-color-regular);
+}
+.dp-empty {
+    color: var(--el-text-color-placeholder);
 }
 
 .compose-pin-button {
     flex-shrink: 0;
-    margin-left: auto;
     opacity: 0.72;
     transition: opacity 0.2s;
 
@@ -1074,25 +1206,6 @@ const onOpenLog = (row: any) => {
     }
 }
 
-.compose-item.is-active .compose-title {
-    color: var(--el-color-primary);
-}
-
-.compose-actions {
-    opacity: 0;
-    max-height: 0;
-    overflow: hidden;
-    transition:
-        opacity 0.2s,
-        max-height 0.2s;
-}
-
-.compose-item:hover .compose-actions,
-.compose-item.is-active .compose-actions {
-    opacity: 1;
-    max-height: 40px;
-}
-
 .resource-detail-icon {
     margin-top: -3px;
     font-size: 6px;
@@ -1106,7 +1219,44 @@ const onOpenLog = (row: any) => {
     margin-bottom: 4px;
     display: block;
 }
-.round-btn {
-    padding: 4px 8px;
+
+/* AntD-like table look */
+:deep(.el-table) {
+    --el-table-border-color: #f0f0f0;
+    --el-table-header-bg-color: #fafafa;
+    --el-table-header-text-color: rgba(0, 0, 0, 0.88);
+    font-size: 13px;
+
+    th.el-table__cell {
+        font-weight: 600;
+        font-size: 13px;
+        background: #fafafa;
+    }
+
+    .el-table__row:hover > td.el-table__cell {
+        background: #fafafa;
+    }
+
+    .el-tag {
+        border-radius: 6px;
+    }
+
+    .el-tag--success {
+        --el-tag-bg-color: #f6ffed;
+        --el-tag-border-color: #b7eb8f;
+        --el-tag-text-color: #52c41a;
+    }
+
+    .el-tag--danger {
+        --el-tag-bg-color: #fff2f0;
+        --el-tag-border-color: #ffccc7;
+        --el-tag-text-color: #ff4d4f;
+    }
+
+    .el-tag--warning {
+        --el-tag-bg-color: #fffbe6;
+        --el-tag-border-color: #ffe58f;
+        --el-tag-text-color: #faad14;
+    }
 }
 </style>

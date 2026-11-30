@@ -9,30 +9,63 @@
         />
 
         <LayoutContent v-if="isExist" :title="$t('container.image', 2)" :class="{ mask: !isActive }">
-            <template #leftToolBar>
-                <el-button v-permission type="primary" plain @click="onOpenPull">
-                    {{ $t('container.imagePull') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="remoteSearchRef.open()">
-                    {{ $t('container.imageRemoteSearch') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onOpenLoad">
-                    {{ $t('container.importImage') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onOpenBuild">
-                    {{ $t('container.imageBuild') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onOpenBuildCache()">
-                    {{ $t('container.cleanBuildCache') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onOpenPrune()">
-                    {{ $t('container.imagePrune') }}
-                </el-button>
-            </template>
-            <template #rightToolBar>
-                <TableSearch @search="search()" v-model:searchName="paginationConfig.name" />
-                <TableRefresh @search="search()" />
-                <TableSetting title="image-refresh" @search="search()" />
+            <template #title>
+                <div class="dp-page">
+                    <div class="dp-breadcrumb">
+                        <span>{{ $t('menu.container', 2) }}</span>
+                        <span class="dp-breadcrumb-sep">/</span>
+                        <span class="dp-breadcrumb-current">镜像列表</span>
+                    </div>
+                    <div class="dp-header">
+                        <div class="dp-title">镜像列表</div>
+                        <div class="dp-header-actions">
+                            <el-button v-permission type="primary" @click="onOpenPull">
+                                {{ $t('container.imagePull') }}
+                            </el-button>
+                            <el-button v-permission @click="remoteSearchRef.open()">
+                                {{ $t('container.imageRemoteSearch') }}
+                            </el-button>
+                            <el-button v-permission @click="onOpenLoad">
+                                {{ $t('container.importImage') }}
+                            </el-button>
+                            <el-button v-permission @click="onOpenBuild">
+                                {{ $t('container.imageBuild') }}
+                            </el-button>
+                            <el-button v-permission @click="onOpenBuildCache()">
+                                {{ $t('container.cleanBuildCache') }}
+                            </el-button>
+                            <el-button v-permission @click="onOpenPrune()">
+                                {{ $t('container.imagePrune') }}
+                            </el-button>
+                        </div>
+                    </div>
+                    <div class="dp-filter" v-if="!filterCollapsed">
+                        <div class="dp-filter-item">
+                            <label>名称</label>
+                            <el-input
+                                v-model="paginationConfig.name"
+                                clearable
+                                placeholder="请输入"
+                                @keyup.enter="search()"
+                                @clear="search()"
+                            />
+                        </div>
+                        <div class="dp-filter-actions">
+                            <el-button @click="onResetFilter">重置</el-button>
+                            <el-button type="primary" @click="search()">查询</el-button>
+                            <el-button link type="primary" @click="filterCollapsed = true">
+                                收起
+                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
+                            </el-button>
+                        </div>
+                    </div>
+                    <div class="dp-filter-collapsed" v-else>
+                        <el-button link type="primary" @click="filterCollapsed = false">
+                            展开筛选
+                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
+                        </el-button>
+                    </div>
+                </div>
             </template>
             <template #main>
                 <ComplexTable
@@ -44,6 +77,19 @@
                     @search="search"
                     :heightDiff="300"
                 >
+                    <template #toolbar>
+                        <div class="dp-table-toolbar">
+                            <TableRefresh @search="search()" />
+                            <TableSetting title="image-refresh" @search="search()" />
+                            <fu-table-column-select
+                                :columns="columns"
+                                trigger="hover"
+                                :title="$t('commons.table.selectColumn')"
+                                popper-class="popper-class"
+                                :only-icon="true"
+                            />
+                        </div>
+                    </template>
                     <el-table-column label="ID" prop="id" width="180">
                         <template #default="{ row }">
                             <el-text type="primary" class="cursor-pointer" @click="onInspect(row.id)">
@@ -78,7 +124,7 @@
                         :label="$t('container.tag')"
                         prop="tags"
                         sortable="custom"
-                        min-width="160"
+                        min-width="220"
                         :width="isMobile ? 400 : 'auto'"
                         fix
                     >
@@ -94,7 +140,7 @@
                             </el-tag>
                         </template>
                     </el-table-column>
-                    <el-table-column :label="$t('container.size')" prop="size" min-width="60" fix sortable="custom">
+                    <el-table-column :label="$t('container.size')" prop="size" min-width="90" fix sortable="custom">
                         <template #default="{ row }">
                             {{ computeSize2(row.size) }}
                         </template>
@@ -102,7 +148,7 @@
                     <el-table-column
                         sortable="custom"
                         prop="createdAt"
-                        min-width="80"
+                        min-width="170"
                         :label="$t('commons.table.date')"
                         :formatter="dateFormat"
                     />
@@ -171,6 +217,7 @@ import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { computeSize2 } from '@/utils/size';
 import { Container } from '@/api/interface/container';
+import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
 import Pull from '@/views/container/image/pull/index.vue';
 import RemoteSearch from '@/views/container/image/remote/index.vue';
 import Tag from '@/views/container/image/tag/index.vue';
@@ -205,6 +252,7 @@ let pageActive = true;
 const taskLogRef = ref();
 
 const loading = ref(false);
+const filterCollapsed = ref(false);
 
 const opRef = ref();
 
@@ -251,6 +299,11 @@ const updateCheckAll = computed(
 const updateIndeterminate = computed(
     () => updateSelectedTags.value.length > 0 && updateSelectedTags.value.length < updateTagOptions.value.length,
 );
+
+const onResetFilter = () => {
+    paginationConfig.name = '';
+    search();
+};
 
 const search = async (column?: any) => {
     if (!isActive.value || !isExist.value) {
@@ -617,6 +670,135 @@ const buttons = [
 </script>
 
 <style scoped lang="scss">
+/* ---- dpanel-style image page ---- */
+:deep(.el-button) {
+    border-radius: 6px;
+}
+
+.dp-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+}
+.dp-breadcrumb-sep {
+    color: var(--el-border-color);
+}
+.dp-breadcrumb-current {
+    color: var(--el-text-color-regular);
+}
+
+.dp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 32px;
+    color: var(--el-text-color-primary);
+}
+.dp-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dp-filter {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding: 16px;
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+}
+.dp-filter-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 300px;
+    max-width: 100%;
+
+    label {
+        font-size: 13px;
+        color: var(--el-text-color-regular);
+    }
+
+    :deep(.el-input__wrapper) {
+        border-radius: 6px;
+    }
+}
+.dp-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.dp-collapse-icon {
+    margin-left: 2px;
+    font-size: 12px;
+}
+.dp-filter-collapsed {
+    margin-top: 12px;
+}
+
+.dp-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 4px 0 8px;
+}
+
+/* AntD-like table look */
+:deep(.el-table) {
+    --el-table-border-color: #f0f0f0;
+    --el-table-header-bg-color: #fafafa;
+    --el-table-header-text-color: rgba(0, 0, 0, 0.88);
+    font-size: 13px;
+
+    th.el-table__cell {
+        font-weight: 600;
+        font-size: 13px;
+        background: #fafafa;
+    }
+
+    .el-table__row:hover > td.el-table__cell {
+        background: #fafafa;
+    }
+
+    .el-tag {
+        border-radius: 6px;
+    }
+
+    .el-tag--success {
+        --el-tag-bg-color: #f6ffed;
+        --el-tag-border-color: #b7eb8f;
+        --el-tag-text-color: #52c41a;
+    }
+
+    .el-tag--danger {
+        --el-tag-bg-color: #fff2f0;
+        --el-tag-border-color: #ffccc7;
+        --el-tag-text-color: #ff4d4f;
+    }
+
+    .el-tag--warning {
+        --el-tag-bg-color: #fffbe6;
+        --el-tag-border-color: #ffe58f;
+        --el-tag-text-color: #faad14;
+    }
+}
+
 .image-pin-button {
     opacity: 0.72;
     transition: opacity 0.2s;
