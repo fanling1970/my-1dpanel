@@ -55,7 +55,7 @@
                     </div>
                     <div class="dp-filter" v-if="!filterCollapsed">
                         <div class="dp-filter-item">
-                            <label>标识</label>
+                            <label>名称</label>
                             <el-input
                                 v-model="searchName"
                                 clearable
