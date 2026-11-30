@@ -14,156 +14,165 @@
                         <div class="dp-title">容器列表</div>
                     </div>
                     <div class="dp-batch">
-                        <div class="dp-batch-left">
-                            <el-button v-permission type="primary" @click="onContainerOperate('')">
-                                创建容器
-                            </el-button>
-                            <el-button v-permission @click="onCommandCreate">通过命令创建</el-button>
-                            <el-button v-permission @click="onImportCreate()">
-                                {{ $t('commons.button.import') }}
-                            </el-button>
-                            <el-button v-permission @click="onClean()">
-                                {{ $t('container.containerPrune') }}
-                            </el-button>
-                            <el-dropdown v-permission trigger="click" @command="onImageCheckUpdateCommand">
-                                <el-button :loading="imageCheckUpdateBusy">
-                                    {{ $t('container.imageCheckUpdates') }}
-                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                        <div class="dp-batch-row">
+                            <div class="dp-batch-left">
+                                <el-button v-permission type="primary" @click="onContainerOperate('')">
+                                    创建容器
                                 </el-button>
-                                <template #dropdown>
-                                    <el-dropdown-menu>
-                                        <el-dropdown-item
-                                            command="check"
-                                            :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
-                                        >
-                                            {{ $t('container.imageCheckUpdateNow') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item
-                                            command="schedule"
-                                            :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
-                                        >
-                                            {{
-                                                $t(
-                                                    imageCheckUpdateStatus?.enabled
-                                                        ? 'container.imageCheckUpdateDisable'
-                                                        : 'container.imageCheckUpdateSchedule',
-                                                )
-                                            }}
-                                        </el-dropdown-item>
-                                    </el-dropdown-menu>
-                                </template>
-                            </el-dropdown>
-                        </div>
-                        <div class="dp-batch-left dp-batch-select-wrap">
-                            <el-button link type="primary" :disabled="selects.length === 0" @click="onCancelSelect">
-                                取消选择
-                            </el-button>
-                            <span v-if="selects.length > 0" class="dp-batch-badge">
-                                {{ selects.length }}
-                            </span>
-                        </div>
-                        <div class="dp-batch-actions">
-                            <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
-                                <el-button :disabled="selects.length === 0">
-                                    批量操作
-                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                <el-button v-permission @click="onCommandCreate">通过命令创建</el-button>
+                                <el-button v-permission @click="onImportCreate()">
+                                    {{ $t('commons.button.import') }}
                                 </el-button>
-                                <template #dropdown>
-                                    <el-dropdown-menu>
-                                        <el-dropdown-item disabled>操作</el-dropdown-item>
-                                        <el-dropdown-item command="pause" :disabled="checkStatus('pause', null)">
-                                            <el-icon class="mr-1"><VideoPause /></el-icon>
-                                            {{ $t('container.pause') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="restart" :disabled="checkStatus('restart', null)">
-                                            <el-icon class="mr-1"><RefreshRight /></el-icon>
-                                            {{ $t('container.restart') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="stop" :disabled="checkStatus('stop', null)">
-                                            <el-icon class="mr-1"><CircleClose /></el-icon>
-                                            {{ $t('container.stop') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item disabled>管理</el-dropdown-item>
-                                        <el-dropdown-item command="commit" :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><Calendar /></el-icon>
-                                            {{ $t('container.makeImage') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="inspect" :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><View /></el-icon>
-                                            查看
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="edit" :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><Edit /></el-icon>
-                                            {{ $t('commons.button.edit') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="log" divided :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><Document /></el-icon>
-                                            {{ $t('commons.button.log') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="terminal" :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><Monitor /></el-icon>
-                                            控制台
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="dir" :disabled="selects.length !== 1">
-                                            <el-icon class="mr-1"><Folder /></el-icon>
-                                            {{ $t('home.dir') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item
-                                            command="remove"
-                                            divided
-                                            style="color: var(--el-color-danger)"
-                                        >
-                                            <el-icon class="mr-1"><Delete /></el-icon>
-                                            {{ $t('commons.button.delete') }}
-                                        </el-dropdown-item>
-                                    </el-dropdown-menu>
-                                </template>
-                            </el-dropdown>
-                        </div>
-                        <div class="dp-batch-right">
-                            <div class="dp-batch-search">
-                                <el-input
-                                    v-model="searchName"
-                                    clearable
-                                    placeholder="请输入"
-                                    @keyup.enter="search()"
-                                    @clear="search()"
-                                />
-                                <el-button type="primary" @click="search()">查询</el-button>
-                                <el-button @click="onResetFilter">重置</el-button>
+                                <el-button v-permission @click="onClean()">
+                                    {{ $t('container.containerPrune') }}
+                                </el-button>
+                                <el-dropdown v-permission trigger="click" @command="onImageCheckUpdateCommand">
+                                    <el-button :loading="imageCheckUpdateBusy">
+                                        {{ $t('container.imageCheckUpdates') }}
+                                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                    </el-button>
+                                    <template #dropdown>
+                                        <el-dropdown-menu>
+                                            <el-dropdown-item
+                                                command="check"
+                                                :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
+                                            >
+                                                {{ $t('container.imageCheckUpdateNow') }}
+                                            </el-dropdown-item>
+                                            <el-dropdown-item
+                                                command="schedule"
+                                                :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
+                                            >
+                                                {{
+                                                    $t(
+                                                        imageCheckUpdateStatus?.enabled
+                                                            ? 'container.imageCheckUpdateDisable'
+                                                            : 'container.imageCheckUpdateSchedule',
+                                                    )
+                                                }}
+                                            </el-dropdown-item>
+                                        </el-dropdown-menu>
+                                    </template>
+                                </el-dropdown>
                             </div>
-                            <el-button
-                                type="danger"
-                                :icon="Delete"
-                                :disabled="selects.length === 0 || checkStatus('remove', null)"
-                                @click="onOperate('remove', null)"
-                            >
-                                批量删除
-                            </el-button>
-                            <div class="dp-table-toolbar">
-                                <TableViewSwitch v-model="viewMode" storage-key="container" />
-                                <el-tooltip
-                                    :content="
-                                        includeAppStore
-                                            ? $t('container.includeAppstore')
-                                            : $t('container.excludeAppstore')
-                                    "
-                                >
-                                    <el-button
-                                        :type="includeAppStore ? '' : 'primary'"
-                                        @click="searchWithAppShow(!includeAppStore)"
-                                        :icon="includeAppStore ? 'View' : 'Hide'"
+                            <div class="dp-batch-right">
+                                <div class="dp-batch-search">
+                                    <el-input
+                                        v-model="searchName"
+                                        clearable
+                                        placeholder="请输入"
+                                        @keyup.enter="search()"
+                                        @clear="search()"
                                     />
-                                </el-tooltip>
-                                <TableRefresh @search="search()" />
-                                <TableSetting title="container-refresh" @search="refresh()" />
-                                <fu-table-column-select
-                                    :columns="columns"
-                                    trigger="hover"
-                                    :title="$t('commons.table.selectColumn')"
-                                    popper-class="popper-class"
-                                    :only-icon="true"
-                                />
+                                    <el-button type="primary" @click="search()">查询</el-button>
+                                    <el-button @click="onResetFilter">重置</el-button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="dp-batch-row">
+                            <div class="dp-batch-left">
+                                <div class="dp-batch-select-wrap">
+                                    <el-button @click="onCancelSelect">取消选择</el-button>
+                                    <span v-if="selects.length > 0" class="dp-batch-badge">
+                                        {{ selects.length }}
+                                    </span>
+                                </div>
+                                <span class="dp-batch-trigger" @click.capture="onBatchTrigger">
+                                    <el-dropdown trigger="click" @command="onBatchCommand">
+                                        <el-button type="primary" plain>
+                                            批量操作
+                                            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                        </el-button>
+                                        <template #dropdown>
+                                            <el-dropdown-menu>
+                                                <el-dropdown-item disabled>操作</el-dropdown-item>
+                                                <el-dropdown-item
+                                                    command="pause"
+                                                    :disabled="checkStatus('pause', null)"
+                                                >
+                                                    <el-icon class="mr-1"><VideoPause /></el-icon>
+                                                    {{ $t('container.pause') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item
+                                                    command="restart"
+                                                    :disabled="checkStatus('restart', null)"
+                                                >
+                                                    <el-icon class="mr-1"><RefreshRight /></el-icon>
+                                                    {{ $t('container.restart') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="stop" :disabled="checkStatus('stop', null)">
+                                                    <el-icon class="mr-1"><CircleClose /></el-icon>
+                                                    {{ $t('container.stop') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item disabled>管理</el-dropdown-item>
+                                                <el-dropdown-item command="commit" :disabled="selects.length !== 1">
+                                                    <el-icon class="mr-1"><Calendar /></el-icon>
+                                                    {{ $t('container.makeImage') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="inspect" :disabled="selects.length !== 1">
+                                                    <el-icon class="mr-1"><View /></el-icon>
+                                                    查看
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="edit" :disabled="selects.length !== 1">
+                                                    <el-icon class="mr-1"><Edit /></el-icon>
+                                                    {{ $t('commons.button.edit') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item
+                                                    command="log"
+                                                    divided
+                                                    :disabled="selects.length !== 1"
+                                                >
+                                                    <el-icon class="mr-1"><Document /></el-icon>
+                                                    {{ $t('commons.button.log') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="terminal" :disabled="selects.length !== 1">
+                                                    <el-icon class="mr-1"><Monitor /></el-icon>
+                                                    控制台
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="dir" :disabled="selects.length !== 1">
+                                                    <el-icon class="mr-1"><Folder /></el-icon>
+                                                    {{ $t('home.dir') }}
+                                                </el-dropdown-item>
+                                                <el-dropdown-item
+                                                    command="remove"
+                                                    divided
+                                                    style="color: var(--el-color-danger)"
+                                                >
+                                                    <el-icon class="mr-1"><Delete /></el-icon>
+                                                    {{ $t('commons.button.delete') }}
+                                                </el-dropdown-item>
+                                            </el-dropdown-menu>
+                                        </template>
+                                    </el-dropdown>
+                                </span>
+                            </div>
+                            <div class="dp-batch-right">
+                                <el-button type="danger" :icon="Delete" @click="onBatchRemove">批量删除</el-button>
+                                <div class="dp-table-toolbar">
+                                    <TableViewSwitch v-model="viewMode" storage-key="container" />
+                                    <el-tooltip
+                                        :content="
+                                            includeAppStore
+                                                ? $t('container.includeAppstore')
+                                                : $t('container.excludeAppstore')
+                                        "
+                                    >
+                                        <el-button
+                                            :type="includeAppStore ? '' : 'primary'"
+                                            @click="searchWithAppShow(!includeAppStore)"
+                                            :icon="includeAppStore ? 'View' : 'Hide'"
+                                        />
+                                    </el-tooltip>
+                                    <TableRefresh @search="search()" />
+                                    <TableSetting title="container-refresh" @search="refresh()" />
+                                    <fu-table-column-select
+                                        :columns="columns"
+                                        trigger="hover"
+                                        :title="$t('commons.table.selectColumn')"
+                                        popper-class="popper-class"
+                                        :only-icon="true"
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -931,6 +940,22 @@ const onOperate = async (op: string, row: Container.ContainerInfo | null) => {
     });
 };
 
+const onBatchTrigger = (event: MouseEvent) => {
+    if (selects.value.length === 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        MsgWarning('请先选择容器');
+    }
+};
+
+const onBatchRemove = () => {
+    if (selects.value.length === 0) {
+        MsgWarning('请先选择容器');
+        return;
+    }
+    onOperate('remove', null);
+};
+
 const onBatchCommand = (command: string) => {
     const row = selects.value[0];
     switch (command) {
@@ -1058,14 +1083,19 @@ const buttons = [
 
 .dp-batch {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 12px;
     margin-top: 12px;
     padding: 8px 12px;
     background: #fafafa;
     border: 1px solid #f0f0f0;
     border-radius: 8px;
+}
+.dp-batch-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
 }
 .dp-batch-left {
     display: flex;
@@ -1077,6 +1107,7 @@ const buttons = [
     position: relative;
     display: inline-flex;
     align-items: center;
+    margin-right: 12px;
 }
 .dp-batch-badge {
     position: absolute;
@@ -1095,11 +1126,8 @@ const buttons = [
     border-radius: 8px;
     box-shadow: 0 0 0 1px #fafafa;
 }
-.dp-batch-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+.dp-batch-trigger {
+    display: inline-flex;
 }
 .dp-batch-right {
     margin-left: auto;
