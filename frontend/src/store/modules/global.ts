@@ -17,7 +17,7 @@ const GlobalStore = defineStore('GlobalState', {
         device: DeviceType.Desktop,
         themeConfig: {
             panelName: '',
-            primary: '#005eeb',
+            primary: '#1677ff',
             theme: 'auto',
             footer: true,
             themeColor: '',

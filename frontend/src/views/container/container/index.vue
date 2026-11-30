@@ -16,6 +16,7 @@
                             <el-button v-permission type="primary" @click="onContainerOperate('')">
                                 创建容器
                             </el-button>
+                            <el-button v-permission @click="onCommandCreate">通过命令创建</el-button>
                             <el-button v-permission @click="onImportCreate()">
                                 {{ $t('commons.button.import') }}
                             </el-button>
@@ -206,7 +207,7 @@
                     </template>
                     <el-table-column type="selection" width="32" />
                     <el-table-column
-                        label="标识"
+                        label="名称"
                         min-width="200"
                         prop="name"
                         sortable="custom"
@@ -236,7 +237,7 @@
                             </div>
                         </template>
                     </el-table-column>
-                    <el-table-column label="名称" min-width="180" prop="description" show-overflow-tooltip>
+                    <el-table-column label="描述" min-width="180" prop="description" show-overflow-tooltip>
                         <template #default="{ row }">
                             <span class="dp-desc-cell">{{ row.description || '—' }}</span>
                         </template>
@@ -883,6 +884,10 @@ const loadSize = async (row: any) => {
 
 const onContainerOperate = async (container: string) => {
     routerToNameWithQuery('ContainerCreate', { name: container });
+};
+
+const onCommandCreate = async () => {
+    routerToNameWithQuery('ContainerCreate', { command: '1' });
 };
 
 const onBackup = (row: Container.ContainerInfo) => {
