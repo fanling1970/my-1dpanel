@@ -3,87 +3,165 @@
         <docker-status v-model:isActive="isActive" v-model:isExist="isExist" @search="search" />
 
         <LayoutContent :title="$t('menu.container', 2)" v-if="isExist" :class="{ mask: !isActive }">
-            <template #search v-if="tags.length !== 0">
-                <div class="card-interval" v-if="isExist && isActive">
-                    <div v-for="item in tags" :key="item.key" class="inline">
-                        <el-button
-                            v-if="item.count"
-                            class="tag-button"
-                            :class="activeTag === item.key ? '' : 'no-active'"
-                            @click="searchWithStatus(item.key)"
-                            :type="activeTag === item.key ? 'primary' : ''"
-                            :plain="activeTag !== item.key"
-                        >
-                            {{ item.key === 'all' ? $t('commons.table.all') : $t('commons.status.' + item.key) }} *
-                            {{ item.count }}
+            <template #title>
+                <div class="dp-page">
+                    <div class="dp-breadcrumb">
+                        <span>{{ $t('menu.container', 2) }}</span>
+                        <span class="dp-breadcrumb-sep">/</span>
+                        <span class="dp-breadcrumb-current">容器列表</span>
+                    </div>
+                    <div class="dp-header">
+                        <div class="dp-title">容器列表</div>
+                        <div class="dp-header-actions">
+                            <el-button v-permission type="primary" @click="onContainerOperate('')">
+                                创建容器
+                            </el-button>
+                            <el-button v-permission @click="onImportCreate()">
+                                {{ $t('commons.button.import') }}
+                            </el-button>
+                            <el-button v-permission @click="onClean()">
+                                {{ $t('container.containerPrune') }}
+                            </el-button>
+                            <el-dropdown v-permission trigger="click" @command="onImageCheckUpdateCommand">
+                                <el-button :loading="imageCheckUpdateBusy">
+                                    {{ $t('container.imageCheckUpdates') }}
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                                <template #dropdown>
+                                    <el-dropdown-menu>
+                                        <el-dropdown-item
+                                            command="check"
+                                            :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
+                                        >
+                                            {{ $t('container.imageCheckUpdateNow') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item
+                                            command="schedule"
+                                            :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
+                                        >
+                                            {{
+                                                $t(
+                                                    imageCheckUpdateStatus?.enabled
+                                                        ? 'container.imageCheckUpdateDisable'
+                                                        : 'container.imageCheckUpdateSchedule',
+                                                )
+                                            }}
+                                        </el-dropdown-item>
+                                    </el-dropdown-menu>
+                                </template>
+                            </el-dropdown>
+                        </div>
+                    </div>
+                    <div class="dp-filter" v-if="!filterCollapsed">
+                        <div class="dp-filter-item">
+                            <label>标识</label>
+                            <el-input
+                                v-model="searchName"
+                                clearable
+                                placeholder="请输入"
+                                @keyup.enter="search()"
+                                @clear="search()"
+                            />
+                        </div>
+                        <div class="dp-filter-actions">
+                            <el-button @click="onResetFilter">重置</el-button>
+                            <el-button type="primary" @click="search()">查询</el-button>
+                            <el-button link type="primary" @click="filterCollapsed = true">
+                                收起
+                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
+                            </el-button>
+                        </div>
+                    </div>
+                    <div class="dp-filter-collapsed" v-else>
+                        <el-button link type="primary" @click="filterCollapsed = false">
+                            展开筛选
+                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
                         </el-button>
+                    </div>
+                    <div class="dp-status-row" v-show="!filterCollapsed && tags.length !== 0">
+                        <span class="dp-status-label">状态</span>
+                        <span
+                            v-for="item in tags"
+                            :key="item.key"
+                            class="dp-status-chip"
+                            :class="{ 'is-active': activeTag === item.key }"
+                            @click="searchWithStatus(item.key)"
+                        >
+                            {{ item.key === 'all' ? $t('commons.table.all') : $t('commons.status.' + item.key) }}
+                            <span class="dp-status-count">{{ item.count }}</span>
+                        </span>
+                    </div>
+                    <div class="dp-batch" v-if="!filterCollapsed">
+                        <div class="dp-batch-left">
+                            <span class="dp-batch-count">已选 {{ selects.length }} 项</span>
+                            <el-button
+                                link
+                                type="primary"
+                                :disabled="selects.length === 0"
+                                @click="onCancelSelect"
+                            >
+                                取消选择
+                            </el-button>
+                        </div>
+                        <div class="dp-batch-actions">
+                            <el-select class="dp-batch-select" v-model="batchOperation" placeholder="请选择操作">
+                                <el-option :label="$t('commons.button.upgrade')" value="upgrade" />
+                                <el-option
+                                    :label="$t('container.start')"
+                                    value="start"
+                                    :disabled="checkStatus('start', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.stop')"
+                                    value="stop"
+                                    :disabled="checkStatus('stop', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.restart')"
+                                    value="restart"
+                                    :disabled="checkStatus('restart', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.kill')"
+                                    value="kill"
+                                    :disabled="checkStatus('kill', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.pause')"
+                                    value="pause"
+                                    :disabled="checkStatus('pause', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.unpause')"
+                                    value="unpause"
+                                    :disabled="checkStatus('unpause', null)"
+                                />
+                            </el-select>
+                            <el-button
+                                type="primary"
+                                :disabled="
+                                    selects.length === 0 || batchOperation === '' || checkStatus(batchOperation, null)
+                                "
+                                @click="onOperate(batchOperation, null)"
+                            >
+                                {{ $t('website.batchOperate') }}
+                            </el-button>
+                            <el-button
+                                type="danger"
+                                plain
+                                :disabled="selects.length === 0 || checkStatus('remove', null)"
+                                @click="onOperate('remove', null)"
+                            >
+                                批量删除
+                            </el-button>
+                        </div>
                     </div>
                 </div>
             </template>
 
-            <template #leftToolBar>
-                <el-button v-permission type="primary" @click="onContainerOperate('')">
-                    创建容器
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onImportCreate()">
-                    {{ $t('commons.button.import') }}
-                </el-button>
-                <el-button v-permission type="primary" plain @click="onClean()">
-                    {{ $t('container.containerPrune') }}
-                </el-button>
-                <el-dropdown v-permission trigger="click" @command="onImageCheckUpdateCommand">
-                    <el-button type="primary" plain :loading="imageCheckUpdateBusy">
-                        {{ $t('container.imageCheckUpdates') }}
-                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                        <el-dropdown-menu>
-                            <el-dropdown-item
-                                command="check"
-                                :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
-                            >
-                                {{ $t('container.imageCheckUpdateNow') }}
-                            </el-dropdown-item>
-                            <el-dropdown-item
-                                command="schedule"
-                                :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
-                            >
-                                {{
-                                    $t(
-                                        imageCheckUpdateStatus?.enabled
-                                            ? 'container.imageCheckUpdateDisable'
-                                            : 'container.imageCheckUpdateSchedule',
-                                    )
-                                }}
-                            </el-dropdown-item>
-                        </el-dropdown-menu>
-                    </template>
-                </el-dropdown>
-            </template>
-            <template #rightToolBar>
-                <TableViewSwitch v-model="viewMode" storage-key="container" />
-                <TableSearch @search="search()" v-model:searchName="searchName" />
-                <el-tooltip
-                    :content="includeAppStore ? $t('container.includeAppstore') : $t('container.excludeAppstore')"
-                >
-                    <el-button
-                        :type="includeAppStore ? '' : 'primary'"
-                        @click="searchWithAppShow(!includeAppStore)"
-                        :icon="includeAppStore ? 'View' : 'Hide'"
-                    />
-                </el-tooltip>
-                <TableRefresh @search="search()" />
-                <TableSetting title="container-refresh" @search="refresh()" />
-                <fu-table-column-select
-                    :columns="columns"
-                    trigger="hover"
-                    :title="$t('commons.table.selectColumn')"
-                    popper-class="popper-class"
-                    :only-icon="true"
-                />
-            </template>
             <template #main>
                 <ComplexTable
+                    ref="containerTableRef"
                     :selection-context="() => [searchName, activeTag, includeAppStore, props.filters]"
                     :cache-pagination="false"
                     :pagination-config="paginationConfig"
@@ -93,34 +171,53 @@
                     row-key="containerID"
                     @sort-change="search"
                     @search="search"
-                    :row-style="{ height: '65px' }"
+                    :row-style="{ height: '52px' }"
                     style="width: 100%"
                     :columns="columns"
                     localKey="containerColumn"
                     :heightDiff="300"
                 >
+                    <template #toolbar>
+                        <div class="dp-table-toolbar">
+                            <TableViewSwitch v-model="viewMode" storage-key="container" />
+                            <el-tooltip
+                                :content="
+                                    includeAppStore
+                                        ? $t('container.includeAppstore')
+                                        : $t('container.excludeAppstore')
+                                "
+                            >
+                                <el-button
+                                    :type="includeAppStore ? '' : 'primary'"
+                                    @click="searchWithAppShow(!includeAppStore)"
+                                    :icon="includeAppStore ? 'View' : 'Hide'"
+                                />
+                            </el-tooltip>
+                            <TableRefresh @search="search()" />
+                            <TableSetting title="container-refresh" @search="refresh()" />
+                            <fu-table-column-select
+                                :columns="columns"
+                                trigger="hover"
+                                :title="$t('commons.table.selectColumn')"
+                                popper-class="popper-class"
+                                :only-icon="true"
+                            />
+                        </div>
+                    </template>
                     <el-table-column type="selection" width="32" />
-                    <el-table-column label="标识" prop="containerID" min-width="130" show-overflow-tooltip>
-                        <template #default="{ row }">
-                            <el-text class="cursor-pointer" @click="onInspect(row)">
-                                {{ row.containerID ? row.containerID.substring(0, 12) : '-' }}
-                            </el-text>
-                        </template>
-                    </el-table-column>
                     <el-table-column
-                        :label="$t('commons.table.name')"
-                        min-width="180"
+                        label="标识"
+                        min-width="200"
                         prop="name"
                         sortable="custom"
                         card-type="name"
                         show-overflow-tooltip
                     >
                         <template #default="{ row }">
-                            <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
-                                {{ row.name }}
-                            </el-text>
-
-                            <div class="float-right">
+                            <div class="dp-name-cell">
+                                <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
+                                    {{ row.name }}
+                                </el-text>
                                 <el-tooltip
                                     :content="row.isPinned ? $t('commons.table.unpin') : $t('commons.table.pin')"
                                 >
@@ -128,7 +225,7 @@
                                         class="container-pin-button"
                                         :class="{ 'is-pinned': row.isPinned }"
                                         link
-                                        size="large"
+                                        size="small"
                                         :type="row.isPinned ? 'warning' : 'info'"
                                         v-permission
                                         @click="changePinned(row, true)"
@@ -139,43 +236,34 @@
                             </div>
                         </template>
                     </el-table-column>
+                    <el-table-column label="名称" min-width="180" prop="description" show-overflow-tooltip>
+                        <template #default="{ row }">
+                            <span class="dp-desc-cell">{{ row.description || '—' }}</span>
+                        </template>
+                    </el-table-column>
                     <el-table-column
                         label="对外访问"
-                        :width="isMobile ? 260 : 'auto'"
                         align="left"
                         card-type="content-full"
-                        min-width="200"
+                        min-width="240"
                         prop="ports"
                     >
-                        <template #default="{ row, viewMode: columnViewMode }">
-                            <div
-                                v-if="row.ports"
-                                class="container-port-list"
-                                :class="{ 'is-card': columnViewMode === 'card' }"
-                            >
-                                <el-tooltip
-                                    v-for="item in row.ports.slice(0, 2)"
+                        <template #default="{ row }">
+                            <div v-if="row.ports && row.ports.length" class="dp-port-list">
+                                <span
+                                    v-for="item in row.ports"
                                     :key="item"
-                                    :hide-after="20"
-                                    :content="item"
-                                    v-bind="TABLE_TOOLTIP_OPTIONS"
+                                    class="dp-port-pill"
+                                    :class="{ 'is-link': item.indexOf('->') !== -1 }"
+                                    @click="item.indexOf('->') !== -1 && goDashboard(item)"
                                 >
-                                    <el-button
-                                        v-if="item.indexOf('->') !== -1"
-                                        @click="goDashboard(item)"
-                                        icon="Position"
-                                        plain
-                                        size="small"
-                                    >
-                                        {{ item }}
-                                    </el-button>
-                                    <el-button v-else plain size="small">{{ item }}</el-button>
-                                </el-tooltip>
-                                <el-button v-if="row.ports.length > 2" plain size="small" @click="openPorts(row)">
-                                    +{{ row.ports.length - 2 }}
-                                </el-button>
+                                    <el-icon v-if="item.indexOf('->') !== -1" class="dp-port-icon">
+                                        <Position />
+                                    </el-icon>
+                                    {{ item }}
+                                </span>
                             </div>
-                            <div v-else class="container-port-empty"></div>
+                            <span v-else class="dp-empty">—</span>
                         </template>
                     </el-table-column>
                     <el-table-column
@@ -237,7 +325,7 @@
                                     (visible) => handleStatusDropdownVisibleChange(row.containerID, visible)
                                 "
                             >
-                                <Status v-permission :status="row.state" :operate="true" />
+                                <Status v-permission :status="row.state" :operate="false" />
                                 <template #dropdown>
                                     <el-dropdown-menu v-if="activeDropdownContainerId === row.containerID">
                                         <el-dropdown-item
@@ -312,98 +400,9 @@
                         :fixed="isMobile ? false : 'right'"
                         prop="operate"
                     />
-                    <template #footerLeft="{ selected, toggleSelection }">
-                        <div class="footer-left-button" v-permission>
-                            <el-select class="p-w-200" v-model="batchOperation">
-                                <template #prefix>
-                                    <el-checkbox
-                                        :model-value="selected"
-                                        @click.stop
-                                        @change="toggleSelection"
-                                    ></el-checkbox>
-                                </template>
-                                <el-option :label="$t('commons.button.upgrade')" value="upgrade" />
-                                <el-option
-                                    :label="$t('container.start')"
-                                    value="start"
-                                    :disabled="checkStatus('start', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.stop')"
-                                    value="stop"
-                                    :disabled="checkStatus('stop', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.restart')"
-                                    value="restart"
-                                    :disabled="checkStatus('restart', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.kill')"
-                                    value="kill"
-                                    :disabled="checkStatus('kill', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.pause')"
-                                    value="pause"
-                                    :disabled="checkStatus('pause', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.unpause')"
-                                    value="unpause"
-                                    :disabled="checkStatus('unpause', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.remove')"
-                                    value="remove"
-                                    :disabled="checkStatus('remove', null)"
-                                />
-                            </el-select>
-                            <el-button
-                                type="primary"
-                                :disabled="
-                                    selects.length === 0 || batchOperation === '' || checkStatus(batchOperation, null)
-                                "
-                                @click="onOperate(batchOperation, null)"
-                            >
-                                {{ $t('website.batchOperate') }}
-                                <span class="ml-1" v-if="selects.length > 0">({{ selects.length }})</span>
-                            </el-button>
-                        </div>
-                    </template>
                 </ComplexTable>
             </template>
 
-            <DialogPro
-                v-model="portsDialogVisible"
-                :title="`${$t('commons.table.port')} - ${portsDialogContainer}`"
-                size="small"
-            >
-                <template #content>
-                    <div class="container-port-dialog-filters">
-                        <el-input v-model="portFilter" clearable :placeholder="$t('commons.button.search')" />
-                        <el-checkbox border v-model="showIPv6Ports">IPv6</el-checkbox>
-                    </div>
-                    <div v-if="filteredPorts.length" class="container-port-dialog">
-                        <el-tooltip
-                            v-for="item in filteredPorts"
-                            :key="item"
-                            :content="item"
-                            v-bind="TABLE_TOOLTIP_OPTIONS"
-                        >
-                            <el-button
-                                :icon="item.indexOf('->') !== -1 ? 'Position' : undefined"
-                                plain
-                                size="small"
-                                @click="item.indexOf('->') !== -1 && goDashboard(item)"
-                            >
-                                {{ item }}
-                            </el-button>
-                        </el-tooltip>
-                    </div>
-                    <el-empty v-else :image-size="80" />
-                </template>
-            </DialogPro>
         </LayoutContent>
 
         <OpDialog ref="opRef" @search="search" @submit="onSubmitOperate" />
@@ -427,7 +426,6 @@
 </template>
 
 <script lang="ts" setup>
-import { TABLE_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
 import PruneDialog from '@/views/container/container/prune/index.vue';
 import RenameDialog from '@/views/container/container/rename/index.vue';
@@ -444,9 +442,9 @@ import Uploads from '@/components/upload/index.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
 import ContainerLogDialog from '@/components/log/container-drawer/index.vue';
 import Status from '@/components/status/index.vue';
-import { toRef, computed, onMounted, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
+import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
 import { showImageProxyRequired, isRuntimeProxyRequired } from '@/utils/image-remote';
-import { ArrowDown } from '@element-plus/icons-vue';
+import { ArrowDown, ArrowUp, Position } from '@element-plus/icons-vue';
 import {
     getContainerImageCheckUpdateStatus,
     runContainerImageCheckUpdate,
@@ -463,7 +461,7 @@ import { Container } from '@/api/interface/container';
 import i18n from '@/lang';
 import { MsgSuccess, MsgWarning } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
-import { routerToName, routerToNameWithQuery } from '@/utils/router';
+import { routerToNameWithQuery } from '@/utils/router';
 import router from '@/routers';
 import { computeSize2 } from '@/utils/size';
 import ContainerResource from '@/components/container-resource/index.vue';
@@ -478,15 +476,9 @@ const isExist = ref(false);
 const loading = ref(false);
 const viewMode = ref<'table' | 'card'>('table');
 const data = ref<any[]>([]);
-const networkItemsByRow = computed(
-    () => new Map(data.value.map((row) => [row, (row.network || []).filter((item: string) => item?.trim())])),
-);
-const portsDialogVisible = ref(false);
-const selectedPorts = ref<string[]>([]);
-const portsDialogContainer = ref('');
-const portFilter = ref('');
-const showIPv6Ports = ref(true);
-const selects = ref<any>([]);
+const containerTableRef = ref();
+const filterCollapsed = ref(false);
+const selects = ref<any[]>([]);
 const defaultSort = { prop: 'name', order: 'ascending' };
 const paginationConfig = reactive({
     currentPage: 1,
@@ -638,30 +630,16 @@ const goDashboard = async (port: any) => {
     dialogPortJumpRef.value.acceptParams({ port: portEx, ip: ip });
 };
 
-const openPorts = (row: Container.ContainerInfo) => {
-    selectedPorts.value = row.ports || [];
-    portsDialogContainer.value = row.name;
-    portFilter.value = '';
-    showIPv6Ports.value = true;
-    portsDialogVisible.value = true;
+const onResetFilter = () => {
+    searchName.value = '';
+    activeTag.value = 'all';
+    paginationConfig.state = 'all';
+    search();
 };
 
-const isIPv6Port = (port: string) => {
-    const address = port.split('->')[0] || port;
-    return address.includes('[') || (address.match(/:/g)?.length || 0) > 1;
+const onCancelSelect = () => {
+    containerTableRef.value?.clearSelects();
 };
-
-const getNetworkItems = (row: Container.ContainerInfo) => networkItemsByRow.value.get(row) || [];
-
-const filteredPorts = computed(() => {
-    const keyword = portFilter.value.trim().toLowerCase();
-    return selectedPorts.value.filter((port) => {
-        if (!showIPv6Ports.value && isIPv6Port(port)) {
-            return false;
-        }
-        return !keyword || port.toLowerCase().includes(keyword);
-    });
-});
 
 interface Filters {
     filters?: string;
@@ -1143,85 +1121,249 @@ const buttons = [
 </script>
 
 <style scoped lang="scss">
-.tagMargin {
-    margin-top: 2px;
+/* ---- dpanel-style container page ---- */
+:deep(.el-button) {
+    border-radius: 6px;
 }
-.container-port-list,
-.container-port-dialog {
+
+.dp-breadcrumb {
     display: flex;
-    justify-content: flex-start;
+    align-items: center;
     gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+}
+.dp-breadcrumb-sep {
+    color: var(--el-border-color);
+}
+.dp-breadcrumb-current {
+    color: var(--el-text-color-regular);
+}
+
+.dp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     flex-wrap: wrap;
 }
-.container-port-empty {
-    min-height: 24px;
+.dp-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 32px;
+    color: var(--el-text-color-primary);
 }
-.container-port-list {
-    width: 100%;
-    text-align: left;
+.dp-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
 
-    :deep(.el-button) {
-        max-width: calc(50% - 3px);
-        min-width: 0;
+.dp-filter {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding: 16px;
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+}
+.dp-filter-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 300px;
+    max-width: 100%;
+
+    label {
+        font-size: 13px;
+        color: var(--el-text-color-regular);
     }
 
-    :deep(.el-button > span) {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    :deep(.el-button + .el-button) {
-        margin-left: 0;
-    }
-
-    &:not(.is-card) {
-        flex-direction: column;
-        align-items: flex-start;
-
-        :deep(.el-button) {
-            max-width: 100%;
-        }
+    :deep(.el-input__wrapper) {
+        border-radius: 6px;
     }
 }
-.container-port-dialog-filters {
+.dp-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.dp-collapse-icon {
+    margin-left: 2px;
+    font-size: 12px;
+}
+.dp-filter-collapsed {
+    margin-top: 12px;
+}
+
+.dp-status-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+.dp-status-label {
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+}
+.dp-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.2s;
+
+    &:hover {
+        color: var(--el-color-primary);
+        border-color: var(--el-color-primary);
+    }
+
+    &.is-active {
+        color: var(--el-color-primary);
+        background: var(--el-color-primary-light-9);
+        border-color: var(--el-color-primary-light-5);
+    }
+}
+.dp-status-count {
+    font-weight: 600;
+}
+
+.dp-batch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 8px 12px;
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+}
+.dp-batch-left {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 12px;
-
-    .el-input {
-        flex: 1;
-    }
 }
-.container-port-dialog {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.dp-batch-count {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+}
+.dp-batch-actions {
+    display: flex;
+    align-items: center;
     gap: 8px;
-    text-align: left;
+    flex-wrap: wrap;
+}
+.dp-batch-select {
+    width: 140px;
+}
 
-    :deep(.el-button) {
-        width: 100%;
-        margin-left: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
+.dp-table-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 4px 0 8px;
 }
-.tag-button {
-    margin-top: -5px;
-    margin-right: 10px;
-    &.no-active {
-        background: none;
-        border: none;
-    }
+
+.dp-name-cell {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
 }
-.button-cell {
-    width: 100%;
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.dp-desc-cell {
+    color: var(--el-text-color-regular);
+}
+
+.dp-port-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.dp-port-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 1;
+    color: #0958d9;
+    background: #e6f4ff;
+    border: 1px solid #91caff;
+    border-radius: 6px;
     white-space: nowrap;
+
+    &.is-link {
+        cursor: pointer;
+
+        &:hover {
+            background: #bae0ff;
+        }
+    }
+}
+.dp-port-icon {
+    font-size: 12px;
+}
+.dp-empty {
+    color: var(--el-text-color-placeholder);
+}
+
+/* AntD-like table look */
+:deep(.el-table) {
+    --el-table-border-color: #f0f0f0;
+    --el-table-header-bg-color: #fafafa;
+    --el-table-header-text-color: rgba(0, 0, 0, 0.88);
+    font-size: 13px;
+
+    th.el-table__cell {
+        font-weight: 600;
+        font-size: 13px;
+        background: #fafafa;
+    }
+
+    .el-table__row:hover > td.el-table__cell {
+        background: #fafafa;
+    }
+
+    .el-tag {
+        border-radius: 6px;
+    }
+
+    .el-tag--success {
+        --el-tag-bg-color: #f6ffed;
+        --el-tag-border-color: #b7eb8f;
+        --el-tag-text-color: #52c41a;
+    }
+
+    .el-tag--danger {
+        --el-tag-bg-color: #fff2f0;
+        --el-tag-border-color: #ffccc7;
+        --el-tag-text-color: #ff4d4f;
+    }
+
+    .el-tag--warning {
+        --el-tag-bg-color: #fffbe6;
+        --el-tag-border-color: #ffe58f;
+        --el-tag-text-color: #faad14;
+    }
 }
 .container-pin-button {
     opacity: 0.72;
