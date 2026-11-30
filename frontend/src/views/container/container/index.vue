@@ -12,7 +12,9 @@
                     </div>
                     <div class="dp-header">
                         <div class="dp-title">容器列表</div>
-                        <div class="dp-header-actions">
+                    </div>
+                    <div class="dp-batch">
+                        <div class="dp-batch-left">
                             <el-button v-permission type="primary" @click="onContainerOperate('')">
                                 创建容器
                             </el-button>
@@ -52,93 +54,110 @@
                                 </template>
                             </el-dropdown>
                         </div>
-                    </div>
-                    <div class="dp-filter" v-if="!filterCollapsed">
-                        <div class="dp-filter-item">
-                            <label>名称</label>
-                            <el-input
-                                v-model="searchName"
-                                clearable
-                                placeholder="请输入"
-                                @keyup.enter="search()"
-                                @clear="search()"
-                            />
-                        </div>
-                        <div class="dp-filter-actions">
-                            <el-button @click="onResetFilter">重置</el-button>
-                            <el-button type="primary" @click="search()">查询</el-button>
-                            <el-button link type="primary" @click="filterCollapsed = true">
-                                收起
-                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
+                        <div class="dp-batch-divider" />
+                        <div class="dp-batch-left dp-batch-select-wrap">
+                            <el-button
+                                link
+                                type="primary"
+                                :disabled="selects.length === 0"
+                                @click="onCancelSelect"
+                            >
+                                取消选择
                             </el-button>
-                        </div>
-                    </div>
-                    <div class="dp-filter-collapsed" v-else>
-                        <el-button link type="primary" @click="filterCollapsed = false">
-                            展开筛选
-                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
-                        </el-button>
-                    </div>
-                    <div class="dp-batch" v-if="!filterCollapsed">
-                        <div class="dp-batch-left">
-                            <span class="dp-batch-select-wrap">
-                                <el-button
-                                    link
-                                    type="primary"
-                                    :disabled="selects.length === 0"
-                                    @click="onCancelSelect"
-                                >
-                                    取消选择
-                                </el-button>
-                                <span v-if="selects.length > 0" class="dp-batch-badge">
-                                    {{ selects.length }}
-                                </span>
+                            <span v-if="selects.length > 0" class="dp-batch-badge">
+                                {{ selects.length }}
                             </span>
                         </div>
+                        <div class="dp-batch-divider" />
                         <div class="dp-batch-actions">
+                            <el-select class="dp-batch-select" v-model="batchOperation" placeholder="请选择操作">
+                                <el-option :label="$t('commons.button.upgrade')" value="upgrade" />
+                                <el-option
+                                    :label="$t('container.start')"
+                                    value="start"
+                                    :disabled="checkStatus('start', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.stop')"
+                                    value="stop"
+                                    :disabled="checkStatus('stop', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.restart')"
+                                    value="restart"
+                                    :disabled="checkStatus('restart', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.kill')"
+                                    value="kill"
+                                    :disabled="checkStatus('kill', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.pause')"
+                                    value="pause"
+                                    :disabled="checkStatus('pause', null)"
+                                />
+                                <el-option
+                                    :label="$t('container.unpause')"
+                                    value="unpause"
+                                    :disabled="checkStatus('unpause', null)"
+                                />
+                            </el-select>
                             <el-button
                                 type="primary"
-                                :disabled="checkStatus('start', null)"
-                                @click="onOperate('start', null)"
+                                :disabled="
+                                    selects.length === 0 || batchOperation === '' || checkStatus(batchOperation, null)
+                                "
+                                @click="onOperate(batchOperation, null)"
                             >
-                                {{ $t('container.start') }}
-                            </el-button>
-                            <el-button :disabled="checkStatus('stop', null)" @click="onOperate('stop', null)">
-                                {{ $t('container.stop') }}
-                            </el-button>
-                            <el-button :disabled="checkStatus('restart', null)" @click="onOperate('restart', null)">
-                                {{ $t('container.restart') }}
+                                {{ $t('website.batchOperate') }}
                             </el-button>
                             <el-button
                                 type="danger"
                                 plain
-                                :disabled="checkStatus('remove', null)"
+                                :disabled="selects.length === 0 || checkStatus('remove', null)"
                                 @click="onOperate('remove', null)"
                             >
                                 批量删除
                             </el-button>
-                            <el-dropdown trigger="click" @command="onBatchOperate">
-                                <el-button>
-                                    更多
-                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                                </el-button>
-                                <template #dropdown>
-                                    <el-dropdown-menu>
-                                        <el-dropdown-item command="upgrade">
-                                            {{ $t('commons.button.upgrade') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="kill" :disabled="checkStatus('kill', null)">
-                                            {{ $t('container.kill') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="pause" :disabled="checkStatus('pause', null)">
-                                            {{ $t('container.pause') }}
-                                        </el-dropdown-item>
-                                        <el-dropdown-item command="unpause" :disabled="checkStatus('unpause', null)">
-                                            {{ $t('container.unpause') }}
-                                        </el-dropdown-item>
-                                    </el-dropdown-menu>
-                                </template>
-                            </el-dropdown>
+                        </div>
+                        <div class="dp-batch-right">
+                            <div class="dp-batch-search">
+                                <el-input
+                                    v-model="searchName"
+                                    clearable
+                                    placeholder="请输入"
+                                    @keyup.enter="search()"
+                                    @clear="search()"
+                                />
+                                <el-button type="primary" @click="search()">查询</el-button>
+                                <el-button @click="onResetFilter">重置</el-button>
+                            </div>
+                            <div class="dp-table-toolbar">
+                                <TableViewSwitch v-model="viewMode" storage-key="container" />
+                                <el-tooltip
+                                    :content="
+                                        includeAppStore
+                                            ? $t('container.includeAppstore')
+                                            : $t('container.excludeAppstore')
+                                    "
+                                >
+                                    <el-button
+                                        :type="includeAppStore ? '' : 'primary'"
+                                        @click="searchWithAppShow(!includeAppStore)"
+                                        :icon="includeAppStore ? 'View' : 'Hide'"
+                                    />
+                                </el-tooltip>
+                                <TableRefresh @search="search()" />
+                                <TableSetting title="container-refresh" @search="refresh()" />
+                                <fu-table-column-select
+                                    :columns="columns"
+                                    trigger="hover"
+                                    :title="$t('commons.table.selectColumn')"
+                                    popper-class="popper-class"
+                                    :only-icon="true"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -162,33 +181,6 @@
                     localKey="containerColumn"
                     :heightDiff="300"
                 >
-                    <template #toolbar>
-                        <div class="dp-table-toolbar">
-                            <TableViewSwitch v-model="viewMode" storage-key="container" />
-                            <el-tooltip
-                                :content="
-                                    includeAppStore
-                                        ? $t('container.includeAppstore')
-                                        : $t('container.excludeAppstore')
-                                "
-                            >
-                                <el-button
-                                    :type="includeAppStore ? '' : 'primary'"
-                                    @click="searchWithAppShow(!includeAppStore)"
-                                    :icon="includeAppStore ? 'View' : 'Hide'"
-                                />
-                            </el-tooltip>
-                            <TableRefresh @search="search()" />
-                            <TableSetting title="container-refresh" @search="refresh()" />
-                            <fu-table-column-select
-                                :columns="columns"
-                                trigger="hover"
-                                :title="$t('commons.table.selectColumn')"
-                                popper-class="popper-class"
-                                :only-icon="true"
-                            />
-                        </div>
-                    </template>
                     <el-table-column type="selection" width="32" />
                     <el-table-column
                         label="名称"
@@ -429,7 +421,7 @@ import ContainerLogDialog from '@/components/log/container-drawer/index.vue';
 import Status from '@/components/status/index.vue';
 import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
 import { showImageProxyRequired, isRuntimeProxyRequired } from '@/utils/image-remote';
-import { ArrowDown, ArrowUp, Position } from '@element-plus/icons-vue';
+import { ArrowDown, Position } from '@element-plus/icons-vue';
 import {
     getContainerImageCheckUpdateStatus,
     runContainerImageCheckUpdate,
@@ -461,7 +453,6 @@ const loading = ref(false);
 const viewMode = ref<'table' | 'card'>('table');
 const data = ref<any[]>([]);
 const containerTableRef = ref();
-const filterCollapsed = ref(false);
 const selects = ref<any[]>([]);
 const defaultSort = { prop: 'name', order: 'ascending' };
 const paginationConfig = reactive({
@@ -483,6 +474,7 @@ const columns = ref([]);
 
 const batchNames = ref();
 const batchOp = ref();
+const batchOperation = ref('');
 const taskLogRef = ref();
 
 const activeTag = ref('all');
@@ -787,10 +779,6 @@ watch(currentNode, () => {
     imageCheckUpdateBusy.value = false;
     restartImageCheckUpdatePolling();
 });
-
-const onBatchOperate = (operation: string) => {
-    onOperate(operation, null);
-};
 
 const searchWithAppShow = (item: any) => {
     includeAppStore.value = item;
@@ -1101,59 +1089,11 @@ const buttons = [
     line-height: 32px;
     color: var(--el-text-color-primary);
 }
-.dp-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.dp-filter {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: 16px;
-    padding: 16px;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 8px;
-}
-.dp-filter-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 300px;
-    max-width: 100%;
-
-    label {
-        font-size: 13px;
-        color: var(--el-text-color-regular);
-    }
-
-    :deep(.el-input__wrapper) {
-        border-radius: 6px;
-    }
-}
-.dp-filter-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.dp-collapse-icon {
-    margin-left: 2px;
-    font-size: 12px;
-}
-.dp-filter-collapsed {
-    margin-top: 12px;
-}
 
 .dp-batch {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
     margin-top: 12px;
     padding: 8px 12px;
@@ -1164,13 +1104,19 @@ const buttons = [
 .dp-batch-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.dp-batch-divider {
+    width: 1px;
+    height: 20px;
+    background: #e8e8e8;
+    margin: 0 4px;
 }
 .dp-batch-select-wrap {
     position: relative;
     display: inline-flex;
     align-items: center;
-    margin-right: 10px;
 }
 .dp-batch-badge {
     position: absolute;
@@ -1189,11 +1135,30 @@ const buttons = [
     border-radius: 8px;
     box-shadow: 0 0 0 1px #fafafa;
 }
+.dp-batch-select {
+    width: 160px;
+}
 .dp-batch-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+}
+.dp-batch-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-batch-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    :deep(.el-input) {
+        width: 180px;
+    }
 }
 
 .dp-table-toolbar {
@@ -1201,7 +1166,6 @@ const buttons = [
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 4px 0 8px;
 }
 
 .dp-name-cell {
