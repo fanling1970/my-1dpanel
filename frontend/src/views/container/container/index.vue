@@ -79,82 +79,66 @@
                             <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
                         </el-button>
                     </div>
-                    <div class="dp-status-row" v-show="!filterCollapsed && tags.length !== 0">
-                        <span class="dp-status-label">状态</span>
-                        <span
-                            v-for="item in tags"
-                            :key="item.key"
-                            class="dp-status-chip"
-                            :class="{ 'is-active': activeTag === item.key }"
-                            @click="searchWithStatus(item.key)"
-                        >
-                            {{ item.key === 'all' ? $t('commons.table.all') : $t('commons.status.' + item.key) }}
-                            <span class="dp-status-count">{{ item.count }}</span>
-                        </span>
-                    </div>
                     <div class="dp-batch" v-if="!filterCollapsed">
                         <div class="dp-batch-left">
-                            <span class="dp-batch-count">已选 {{ selects.length }} 项</span>
-                            <el-button
-                                link
-                                type="primary"
-                                :disabled="selects.length === 0"
-                                @click="onCancelSelect"
-                            >
-                                取消选择
-                            </el-button>
+                            <span class="dp-batch-select-wrap">
+                                <el-button
+                                    link
+                                    type="primary"
+                                    :disabled="selects.length === 0"
+                                    @click="onCancelSelect"
+                                >
+                                    取消选择
+                                </el-button>
+                                <span v-if="selects.length > 0" class="dp-batch-badge">
+                                    {{ selects.length }}
+                                </span>
+                            </span>
                         </div>
                         <div class="dp-batch-actions">
-                            <el-select class="dp-batch-select" v-model="batchOperation" placeholder="请选择操作">
-                                <el-option :label="$t('commons.button.upgrade')" value="upgrade" />
-                                <el-option
-                                    :label="$t('container.start')"
-                                    value="start"
-                                    :disabled="checkStatus('start', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.stop')"
-                                    value="stop"
-                                    :disabled="checkStatus('stop', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.restart')"
-                                    value="restart"
-                                    :disabled="checkStatus('restart', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.kill')"
-                                    value="kill"
-                                    :disabled="checkStatus('kill', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.pause')"
-                                    value="pause"
-                                    :disabled="checkStatus('pause', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.unpause')"
-                                    value="unpause"
-                                    :disabled="checkStatus('unpause', null)"
-                                />
-                            </el-select>
                             <el-button
                                 type="primary"
-                                :disabled="
-                                    selects.length === 0 || batchOperation === '' || checkStatus(batchOperation, null)
-                                "
-                                @click="onOperate(batchOperation, null)"
+                                :disabled="checkStatus('start', null)"
+                                @click="onOperate('start', null)"
                             >
-                                {{ $t('website.batchOperate') }}
+                                {{ $t('container.start') }}
+                            </el-button>
+                            <el-button :disabled="checkStatus('stop', null)" @click="onOperate('stop', null)">
+                                {{ $t('container.stop') }}
+                            </el-button>
+                            <el-button :disabled="checkStatus('restart', null)" @click="onOperate('restart', null)">
+                                {{ $t('container.restart') }}
                             </el-button>
                             <el-button
                                 type="danger"
                                 plain
-                                :disabled="selects.length === 0 || checkStatus('remove', null)"
+                                :disabled="checkStatus('remove', null)"
                                 @click="onOperate('remove', null)"
                             >
                                 批量删除
                             </el-button>
+                            <el-dropdown trigger="click" @command="onBatchOperate">
+                                <el-button>
+                                    更多
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                                <template #dropdown>
+                                    <el-dropdown-menu>
+                                        <el-dropdown-item command="upgrade">
+                                            {{ $t('commons.button.upgrade') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="kill" :disabled="checkStatus('kill', null)">
+                                            {{ $t('container.kill') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="pause" :disabled="checkStatus('pause', null)">
+                                            {{ $t('container.pause') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="unpause" :disabled="checkStatus('unpause', null)">
+                                            {{ $t('container.unpause') }}
+                                        </el-dropdown-item>
+                                    </el-dropdown-menu>
+                                </template>
+                            </el-dropdown>
                         </div>
                     </div>
                 </div>
@@ -455,7 +439,6 @@ import {
     containerListStats,
     containerOperator,
     inspect,
-    loadContainerStatus,
     searchContainer,
 } from '@/api/modules/container';
 import { Container } from '@/api/interface/container';
@@ -500,10 +483,8 @@ const columns = ref([]);
 
 const batchNames = ref();
 const batchOp = ref();
-const batchOperation = ref('');
 const taskLogRef = ref();
 
-const tags = ref([]);
 const activeTag = ref('all');
 useSearchState(
     'container/container/index',
@@ -574,35 +555,6 @@ const applyStatsToRows = (stats: Record<string, any>[]) => {
             }
         }
     }
-};
-
-const updateTags = (status: Record<string, any>) => {
-    const nextTags = [];
-    if (status.containerCount) {
-        nextTags.push({ key: 'all', count: status.containerCount });
-    }
-    if (status.running) {
-        nextTags.push({ key: 'running', count: status.running });
-    }
-    if (status.paused) {
-        nextTags.push({ key: 'paused', count: status.paused });
-    }
-    if (status.restarting) {
-        nextTags.push({ key: 'restarting', count: status.restarting });
-    }
-    if (status.removing) {
-        nextTags.push({ key: 'removing', count: status.removing });
-    }
-    if (status.created) {
-        nextTags.push({ key: 'created', count: status.created });
-    }
-    if (status.dead) {
-        nextTags.push({ key: 'dead', count: status.dead });
-    }
-    if (status.exited) {
-        nextTags.push({ key: 'exited', count: status.exited });
-    }
-    tags.value = nextTags;
 };
 
 const handleStatusDropdownVisibleChange = (containerID: string, visible: boolean) => {
@@ -688,13 +640,6 @@ const loadContainers = async (background = false, column?: any) => {
         order: paginationConfig.order,
         excludeAppStore: !includeAppStore.value,
     };
-    const statusRequest = loadContainerStatus(undefined, true, controller.signal)
-        .then((res) => {
-            if (!controller.signal.aborted) {
-                updateTags(res.data || {});
-            }
-        })
-        .catch(() => {}); // Request errors are reported by the HTTP layer.
     try {
         const res = await searchContainer(params, undefined, controller.signal);
         if (controller.signal.aborted) {
@@ -725,7 +670,6 @@ const loadContainers = async (background = false, column?: any) => {
         if (!controller.signal.aborted) {
             loading.value = false;
         }
-        await statusRequest;
         if (requestController === controller) {
             requestController = undefined;
         }
@@ -844,10 +788,8 @@ watch(currentNode, () => {
     restartImageCheckUpdatePolling();
 });
 
-const searchWithStatus = (item: string) => {
-    activeTag.value = item;
-    paginationConfig.state = activeTag.value;
-    search();
+const onBatchOperate = (operation: string) => {
+    onOperate(operation, null);
 };
 
 const searchWithAppShow = (item: any) => {
@@ -1207,47 +1149,6 @@ const buttons = [
     margin-top: 12px;
 }
 
-.dp-status-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-top: 12px;
-}
-.dp-status-label {
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
-}
-.dp-status-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    font-size: 13px;
-    color: var(--el-text-color-regular);
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 6px;
-    cursor: pointer;
-    user-select: none;
-    transition: all 0.2s;
-
-    &:hover {
-        color: var(--el-color-primary);
-        border-color: var(--el-color-primary);
-    }
-
-    &.is-active {
-        color: var(--el-color-primary);
-        background: var(--el-color-primary-light-9);
-        border-color: var(--el-color-primary-light-5);
-    }
-}
-.dp-status-count {
-    font-weight: 600;
-}
-
 .dp-batch {
     display: flex;
     align-items: center;
@@ -1265,18 +1166,34 @@ const buttons = [
     align-items: center;
     gap: 12px;
 }
-.dp-batch-count {
-    font-size: 13px;
-    color: var(--el-text-color-regular);
+.dp-batch-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 10px;
+}
+.dp-batch-badge {
+    position: absolute;
+    top: -10px;
+    right: -14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: #fff;
+    background: #ff4d4f;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #fafafa;
 }
 .dp-batch-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-}
-.dp-batch-select {
-    width: 140px;
 }
 
 .dp-table-toolbar {
