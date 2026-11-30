@@ -54,72 +54,71 @@
                                 </template>
                             </el-dropdown>
                         </div>
-                        <div class="dp-batch-divider" />
                         <div class="dp-batch-left dp-batch-select-wrap">
-                            <el-button
-                                link
-                                type="primary"
-                                :disabled="selects.length === 0"
-                                @click="onCancelSelect"
-                            >
+                            <el-button link type="primary" :disabled="selects.length === 0" @click="onCancelSelect">
                                 取消选择
                             </el-button>
                             <span v-if="selects.length > 0" class="dp-batch-badge">
                                 {{ selects.length }}
                             </span>
                         </div>
-                        <div class="dp-batch-divider" />
                         <div class="dp-batch-actions">
-                            <el-select class="dp-batch-select" v-model="batchOperation" placeholder="请选择操作">
-                                <el-option :label="$t('commons.button.upgrade')" value="upgrade" />
-                                <el-option
-                                    :label="$t('container.start')"
-                                    value="start"
-                                    :disabled="checkStatus('start', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.stop')"
-                                    value="stop"
-                                    :disabled="checkStatus('stop', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.restart')"
-                                    value="restart"
-                                    :disabled="checkStatus('restart', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.kill')"
-                                    value="kill"
-                                    :disabled="checkStatus('kill', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.pause')"
-                                    value="pause"
-                                    :disabled="checkStatus('pause', null)"
-                                />
-                                <el-option
-                                    :label="$t('container.unpause')"
-                                    value="unpause"
-                                    :disabled="checkStatus('unpause', null)"
-                                />
-                            </el-select>
-                            <el-button
-                                type="primary"
-                                :disabled="
-                                    selects.length === 0 || batchOperation === '' || checkStatus(batchOperation, null)
-                                "
-                                @click="onOperate(batchOperation, null)"
-                            >
-                                {{ $t('website.batchOperate') }}
-                            </el-button>
-                            <el-button
-                                type="danger"
-                                plain
-                                :disabled="selects.length === 0 || checkStatus('remove', null)"
-                                @click="onOperate('remove', null)"
-                            >
-                                批量删除
-                            </el-button>
+                            <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
+                                <el-button :disabled="selects.length === 0">
+                                    批量操作
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                                <template #dropdown>
+                                    <el-dropdown-menu>
+                                        <el-dropdown-item disabled>操作</el-dropdown-item>
+                                        <el-dropdown-item command="pause" :disabled="checkStatus('pause', null)">
+                                            <el-icon class="mr-1"><VideoPause /></el-icon>
+                                            {{ $t('container.pause') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="restart" :disabled="checkStatus('restart', null)">
+                                            <el-icon class="mr-1"><RefreshRight /></el-icon>
+                                            {{ $t('container.restart') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="stop" :disabled="checkStatus('stop', null)">
+                                            <el-icon class="mr-1"><CircleClose /></el-icon>
+                                            {{ $t('container.stop') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item disabled>管理</el-dropdown-item>
+                                        <el-dropdown-item command="commit" :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><Calendar /></el-icon>
+                                            {{ $t('container.makeImage') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="inspect" :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><View /></el-icon>
+                                            查看
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="edit" :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><Edit /></el-icon>
+                                            {{ $t('commons.button.edit') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="log" divided :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><Document /></el-icon>
+                                            {{ $t('commons.button.log') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="terminal" :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><Monitor /></el-icon>
+                                            控制台
+                                        </el-dropdown-item>
+                                        <el-dropdown-item command="dir" :disabled="selects.length !== 1">
+                                            <el-icon class="mr-1"><Folder /></el-icon>
+                                            {{ $t('home.dir') }}
+                                        </el-dropdown-item>
+                                        <el-dropdown-item
+                                            command="remove"
+                                            divided
+                                            style="color: var(--el-color-danger)"
+                                        >
+                                            <el-icon class="mr-1"><Delete /></el-icon>
+                                            {{ $t('commons.button.delete') }}
+                                        </el-dropdown-item>
+                                    </el-dropdown-menu>
+                                </template>
+                            </el-dropdown>
                         </div>
                         <div class="dp-batch-right">
                             <div class="dp-batch-search">
@@ -133,6 +132,14 @@
                                 <el-button type="primary" @click="search()">查询</el-button>
                                 <el-button @click="onResetFilter">重置</el-button>
                             </div>
+                            <el-button
+                                type="danger"
+                                :icon="Delete"
+                                :disabled="selects.length === 0 || checkStatus('remove', null)"
+                                @click="onOperate('remove', null)"
+                            >
+                                批量删除
+                            </el-button>
                             <div class="dp-table-toolbar">
                                 <TableViewSwitch v-model="viewMode" storage-key="container" />
                                 <el-tooltip
@@ -371,7 +378,7 @@
                         card-type="button"
                         fix
                         width="220px"
-                        :ellipsis="2"
+                        :ellipsis="3"
                         :buttons="buttons"
                         :label="$t('commons.table.operate')"
                         :fixed="isMobile ? false : 'right'"
@@ -387,16 +394,12 @@
         <ContainerInspectDialog ref="containerInspectRef" />
         <PruneDialog @search="search" ref="dialogPruneRef" />
 
-        <RenameDialog @search="search" ref="dialogRenameRef" />
         <ContainerLogDialog ref="dialogContainerLogRef" :highlightDiff="210" />
-        <UpgradeDialog @search="search" ref="dialogUpgradeRef" />
         <CommitDialog @search="search" ref="dialogCommitRef" />
-        <MonitorDialog ref="dialogMonitorRef" />
         <TerminalDialog ref="dialogTerminalRef" />
         <ContainerFileDrawer ref="dialogFileBrowserRef" />
 
         <PortJumpDialog ref="dialogPortJumpRef" />
-        <Backups ref="dialogBackupRef" />
         <Uploads ref="uploadRef" @close="search" />
         <TaskLog ref="taskLogRef" width="70%" @close="search" />
     </div>
@@ -405,23 +408,32 @@
 <script lang="ts" setup>
 import { useSearchState } from '@/utils/search-reset';
 import PruneDialog from '@/views/container/container/prune/index.vue';
-import RenameDialog from '@/views/container/container/rename/index.vue';
-import UpgradeDialog from '@/views/container/container/upgrade/index.vue';
 import CommitDialog from '@/views/container/container/commit/index.vue';
-import MonitorDialog from '@/views/container/container/monitor/index.vue';
 import TerminalDialog from '@/views/container/container/terminal/index.vue';
 import ContainerFileDrawer from '@/views/container/container/file-browser/index.vue';
 import ContainerInspectDialog from '@/views/container/container/inspect/index.vue';
 import PortJumpDialog from '@/components/port-jump/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
-import Backups from '@/components/backup/index.vue';
 import Uploads from '@/components/upload/index.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
 import ContainerLogDialog from '@/components/log/container-drawer/index.vue';
 import Status from '@/components/status/index.vue';
 import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
 import { showImageProxyRequired, isRuntimeProxyRequired } from '@/utils/image-remote';
-import { ArrowDown, Position } from '@element-plus/icons-vue';
+import {
+    ArrowDown,
+    Calendar,
+    CircleClose,
+    Delete,
+    Document,
+    Edit,
+    Folder,
+    Monitor,
+    Position,
+    RefreshRight,
+    VideoPause,
+    View,
+} from '@element-plus/icons-vue';
 import {
     getContainerImageCheckUpdateStatus,
     runContainerImageCheckUpdate,
@@ -464,17 +476,14 @@ const paginationConfig = reactive({
     order: defaultSort.order,
 });
 const searchName = ref();
-const dialogUpgradeRef = ref();
 const dialogCommitRef = ref();
 const dialogPortJumpRef = ref();
-const dialogBackupRef = ref();
 const opRef = ref();
 const includeAppStore = ref(localStorage.getItem('includeAppStore') !== 'false');
 const columns = ref([]);
 
 const batchNames = ref();
 const batchOp = ref();
-const batchOperation = ref('');
 const taskLogRef = ref();
 
 const activeTag = ref('all');
@@ -596,7 +605,6 @@ const props = withDefaults(defineProps<Filters>(), {
 const containerInspectRef = ref();
 
 const dialogContainerLogRef = ref();
-const dialogRenameRef = ref();
 const dialogPruneRef = ref();
 
 let requestController: AbortController | undefined;
@@ -820,14 +828,6 @@ const onCommandCreate = async () => {
     routerToNameWithQuery('ContainerCreate', { command: '1' });
 };
 
-const onBackup = (row: Container.ContainerInfo) => {
-    dialogBackupRef.value!.acceptParams({
-        type: 'container',
-        name: row.name,
-        detailName: '',
-    });
-};
-
 const uploadRef = ref();
 const onImportCreate = () => {
     uploadRef.value!.acceptParams({
@@ -837,11 +837,6 @@ const onImportCreate = () => {
         remark: '.tar.gz',
         node: currentNode.value,
     });
-};
-
-const dialogMonitorRef = ref();
-const onMonitor = (row: any) => {
-    dialogMonitorRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
 };
 
 const dialogTerminalRef = ref();
@@ -912,10 +907,6 @@ const checkStatus = (operation: string, row: Container.ContainerInfo | null) => 
 };
 
 const onOperate = async (op: string, row: Container.ContainerInfo | null) => {
-    if (op === 'upgrade') {
-        dialogUpgradeRef.value.acceptParams(selects.value);
-        return;
-    }
     let opList = row ? [row] : selects.value;
     let msg = i18n.global.t('container.operatorHelper', [i18n.global.t('container.' + op)]);
     batchNames.value = [];
@@ -938,6 +929,48 @@ const onOperate = async (op: string, row: Container.ContainerInfo | null) => {
         params: null,
         successMsg,
     });
+};
+
+const onBatchCommand = (command: string) => {
+    const row = selects.value[0];
+    switch (command) {
+        case 'pause':
+        case 'restart':
+        case 'stop':
+        case 'remove':
+            onOperate(command, null);
+            break;
+        case 'commit':
+            if (row) {
+                dialogCommitRef.value!.acceptParams({ containerID: row.containerID, containerName: row.name });
+            }
+            break;
+        case 'inspect':
+            if (row) {
+                onInspect(row);
+            }
+            break;
+        case 'edit':
+            if (row) {
+                onContainerOperate(row.name);
+            }
+            break;
+        case 'log':
+            if (row) {
+                dialogContainerLogRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
+            }
+            break;
+        case 'terminal':
+            if (row) {
+                onTerminal(row);
+            }
+            break;
+        case 'dir':
+            if (row) {
+                onOpenFileBrowser(row);
+            }
+            break;
+    }
 };
 
 const onSubmitOperate = async () => {
@@ -973,73 +1006,6 @@ const buttons = [
         label: i18n.global.t('commons.button.log'),
         click: (row: Container.ContainerInfo) => {
             dialogContainerLogRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
-        },
-    },
-    {
-        label: i18n.global.t('home.dir'),
-        permission: true,
-        disabled: (row: Container.ContainerInfo) => {
-            return row.state !== 'running';
-        },
-        click: (row: Container.ContainerInfo) => {
-            onOpenFileBrowser(row);
-        },
-    },
-    {
-        label: i18n.global.t('commons.button.edit'),
-        permission: true,
-        click: (row: Container.ContainerInfo) => {
-            onContainerOperate(row.name);
-        },
-    },
-    {
-        label: i18n.global.t('commons.button.upgrade'),
-        permission: true,
-        dot: (row: Container.ContainerInfo) => Boolean(row.hasUpdate),
-        click: (row: Container.ContainerInfo) => {
-            dialogUpgradeRef.value!.acceptParams({
-                container: row.name,
-                image: row.imageName,
-                fromApp: row.isFromApp,
-                latestVersion: row.latestVersion,
-                hasUpdate: row.hasUpdate,
-            });
-        },
-    },
-    {
-        label: i18n.global.t('commons.button.backup'),
-        permission: true,
-        click: (row: Container.ContainerInfo) => {
-            onBackup(row);
-        },
-    },
-    {
-        label: i18n.global.t('menu.monitor'),
-        disabled: (row: Container.ContainerInfo) => {
-            return row.state !== 'running';
-        },
-        click: (row: Container.ContainerInfo) => {
-            onMonitor(row);
-        },
-    },
-    {
-        label: i18n.global.t('container.rename'),
-        permission: true,
-        click: (row: Container.ContainerInfo) => {
-            dialogRenameRef.value!.acceptParams({ container: row.name });
-        },
-        disabled: (row: any) => {
-            return row.isFromCompose;
-        },
-    },
-    {
-        label: i18n.global.t('container.makeImage'),
-        permission: true,
-        click: (row: Container.ContainerInfo) => {
-            dialogCommitRef.value!.acceptParams({ containerID: row.containerID, containerName: row.name });
-        },
-        disabled: (row: any) => {
-            return checkStatus('commit', row);
         },
     },
     {
@@ -1107,12 +1073,6 @@ const buttons = [
     gap: 8px;
     flex-wrap: wrap;
 }
-.dp-batch-divider {
-    width: 1px;
-    height: 20px;
-    background: #e8e8e8;
-    margin: 0 4px;
-}
 .dp-batch-select-wrap {
     position: relative;
     display: inline-flex;
@@ -1134,9 +1094,6 @@ const buttons = [
     background: #ff4d4f;
     border-radius: 8px;
     box-shadow: 0 0 0 1px #fafafa;
-}
-.dp-batch-select {
-    width: 160px;
 }
 .dp-batch-actions {
     display: flex;
