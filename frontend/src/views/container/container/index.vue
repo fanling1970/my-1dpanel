@@ -14,7 +14,7 @@
                         <div class="dp-title">容器列表</div>
                     </div>
                     <div class="dp-batch">
-                        <div class="dp-batch-row">
+                        <div class="dp-batch-row dp-batch-row-head">
                             <div class="dp-batch-left">
                                 <el-button v-permission type="primary" @click="onContainerOperate('')">
                                     创建容器
@@ -69,7 +69,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="dp-batch-row">
+                        <div class="dp-batch-row dp-batch-row-body">
                             <div class="dp-batch-left">
                                 <div class="dp-batch-select-wrap">
                                     <el-button @click="onCancelSelect">取消选择</el-button>
@@ -1084,18 +1084,23 @@ const buttons = [
 .dp-batch {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 20px;
     margin-top: 12px;
-    padding: 8px 12px;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 8px;
 }
 .dp-batch-row {
     display: flex;
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
+}
+.dp-batch-row-head {
+    padding: 8px 12px;
+    background: #fafafa;
+    border: 1px solid #f0f0f0;
+    border-radius: 8px;
+}
+.dp-batch-row-body {
+    padding: 0 12px;
 }
 .dp-batch-left {
     display: flex;

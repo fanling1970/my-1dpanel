@@ -25,6 +25,8 @@
     --el-color-primary-light-9: var(--panel-color-primary-light-9);
     --panel-code-header-footer-color: var(--panel-color-primary-light-9);
 
+    --panel-color-danger: #ff4d4f;
+
     --el-text-color-regular: #646a73;
 }
 
@@ -61,6 +63,21 @@ html {
     --el-disabled-bg-color: var(--panel-main-bg-color-9) !important;
 
     --panel-node-card-bg-color: #e3e6f3;
+}
+
+.el-button.el-button--danger:not(.is-plain):not(.is-link):not(.is-text) {
+    --el-button-text-color: #ffffff;
+    --el-button-bg-color: var(--panel-color-danger);
+    --el-button-border-color: var(--panel-color-danger);
+    --el-button-hover-text-color: #ffffff;
+    --el-button-hover-bg-color: #ff7875;
+    --el-button-hover-border-color: #ff7875;
+    --el-button-active-text-color: #ffffff;
+    --el-button-active-bg-color: #f5222d;
+    --el-button-active-border-color: #f5222d;
+    --el-button-disabled-text-color: #ffffff;
+    --el-button-disabled-bg-color: #ffa39e;
+    --el-button-disabled-border-color: #ffa39e;
 }
 
 .el-notification {
