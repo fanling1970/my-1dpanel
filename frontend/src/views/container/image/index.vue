@@ -18,78 +18,80 @@
                     </div>
                     <div class="dp-header">
                         <div class="dp-title">镜像列表</div>
-                        <div class="dp-header-actions">
-                            <el-button v-permission type="primary" @click="onOpenPull">
-                                {{ $t('container.imagePull') }}
-                            </el-button>
-                            <el-button v-permission @click="remoteSearchRef.open()">
-                                {{ $t('container.imageRemoteSearch') }}
-                            </el-button>
-                            <el-button v-permission @click="onOpenLoad">
-                                {{ $t('container.importImage') }}
-                            </el-button>
-                            <el-button v-permission @click="onOpenBuild">
-                                {{ $t('container.imageBuild') }}
-                            </el-button>
-                            <el-button v-permission @click="onOpenBuildCache()">
-                                {{ $t('container.cleanBuildCache') }}
-                            </el-button>
-                            <el-button v-permission @click="onOpenPrune()">
-                                {{ $t('container.imagePrune') }}
-                            </el-button>
-                        </div>
                     </div>
-                    <div class="dp-filter" v-if="!filterCollapsed">
-                        <div class="dp-filter-item">
-                            <label>名称</label>
-                            <el-input
-                                v-model="paginationConfig.name"
-                                clearable
-                                placeholder="请输入"
-                                @keyup.enter="search()"
-                                @clear="search()"
-                            />
+                    <div class="dp-batch">
+                        <div class="dp-batch-row dp-batch-row-head">
+                            <div class="dp-batch-left">
+                                <el-button v-permission type="primary" @click="onOpenPull">
+                                    {{ $t('container.imagePull') }}
+                                </el-button>
+                                <el-button v-permission @click="remoteSearchRef.open()">
+                                    {{ $t('container.imageRemoteSearch') }}
+                                </el-button>
+                                <el-button v-permission @click="onOpenLoad">
+                                    {{ $t('container.importImage') }}
+                                </el-button>
+                                <el-button v-permission @click="onOpenBuild">
+                                    {{ $t('container.imageBuild') }}
+                                </el-button>
+                                <el-button v-permission @click="onOpenBuildCache()">
+                                    {{ $t('container.cleanBuildCache') }}
+                                </el-button>
+                                <el-button v-permission @click="onOpenPrune()">
+                                    {{ $t('container.imagePrune') }}
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <div class="dp-batch-search">
+                                    <el-input
+                                        v-model="paginationConfig.name"
+                                        clearable
+                                        placeholder="请输入"
+                                        @keyup.enter="search()"
+                                        @clear="search()"
+                                    />
+                                    <el-button type="primary" @click="search()">查询</el-button>
+                                    <el-button @click="onResetFilter">重置</el-button>
+                                </div>
+                            </div>
                         </div>
-                        <div class="dp-filter-actions">
-                            <el-button @click="onResetFilter">重置</el-button>
-                            <el-button type="primary" @click="search()">查询</el-button>
-                            <el-button link type="primary" @click="filterCollapsed = true">
-                                收起
-                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
-                            </el-button>
+                        <div class="dp-batch-row dp-batch-row-body">
+                            <div class="dp-batch-left">
+                                <div class="dp-batch-select-wrap">
+                                    <el-button @click="onCancelSelect">取消选择</el-button>
+                                    <span v-if="selects.length > 0" class="dp-batch-badge">
+                                        {{ selects.length }}
+                                    </span>
+                                </div>
+                                <el-button type="primary" plain>
+                                    批量操作
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <el-button type="danger" :icon="DeleteIcon" @click="onBatchRemove">批量删除</el-button>
+                                <TableRefresh @search="search()" />
+                                <TableSetting title="image-refresh" @search="search()" />
+                            </div>
                         </div>
-                    </div>
-                    <div class="dp-filter-collapsed" v-else>
-                        <el-button link type="primary" @click="filterCollapsed = false">
-                            展开筛选
-                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
-                        </el-button>
                     </div>
                 </div>
             </template>
             <template #main>
                 <ComplexTable
+                    ref="imageTableRef"
+                    row-key="id"
+                    :selection-context="() => [paginationConfig.name]"
                     :cache-pagination="false"
+                    v-model:selects="selects"
                     :pagination-config="paginationConfig"
                     :data="data"
                     @sort-change="search"
                     :columns="columns"
                     @search="search"
-                    :heightDiff="300"
+                    :heightDiff="heightDiff"
                 >
-                    <template #toolbar>
-                        <div class="dp-table-toolbar">
-                            <TableRefresh @search="search()" />
-                            <TableSetting title="image-refresh" @search="search()" />
-                            <fu-table-column-select
-                                :columns="columns"
-                                trigger="hover"
-                                :title="$t('commons.table.selectColumn')"
-                                popper-class="popper-class"
-                                :only-icon="true"
-                            />
-                        </div>
-                    </template>
+                    <el-table-column type="selection" width="32" />
                     <el-table-column label="ID" prop="id" width="180">
                         <template #default="{ row }">
                             <el-text type="primary" class="cursor-pointer" @click="onInspect(row.id)">
@@ -211,13 +213,13 @@
 <script lang="ts" setup>
 import { TABLE_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
-import { toRef, reactive, ref, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { toRef, reactive, ref, computed, watch, nextTick, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { computeSize2 } from '@/utils/size';
 import { Container } from '@/api/interface/container';
-import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
+import { ArrowDown, Delete as DeleteIcon } from '@element-plus/icons-vue';
 import Pull from '@/views/container/image/pull/index.vue';
 import RemoteSearch from '@/views/container/image/remote/index.vue';
 import Tag from '@/views/container/image/tag/index.vue';
@@ -242,8 +244,9 @@ import {
 import i18n from '@/lang';
 import { ElMessageBox } from 'element-plus';
 import { updateCommonDescription } from '@/api/modules/setting';
-import { MsgError, MsgSuccess } from '@/utils/message';
+import { MsgError, MsgSuccess, MsgWarning } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { useFitTableHeight } from '@/views/container/use-fit-table-height';
 
 const { isMobile, currentNode, globalStore } = useGlobalStore();
 const route = useRoute();
@@ -252,9 +255,11 @@ let pageActive = true;
 const taskLogRef = ref();
 
 const loading = ref(false);
-const filterCollapsed = ref(false);
 
 const opRef = ref();
+const imageTableRef = ref();
+const selects = ref<any[]>([]);
+const { heightDiff, adjustTableHeight } = useFitTableHeight(imageTableRef);
 
 const data = ref();
 const names = ref();
@@ -369,6 +374,33 @@ const onDelete = (row: Container.ImageInfo) => {
         params: null,
     });
 };
+
+const onCancelSelect = () => {
+    imageTableRef.value?.clearSelects();
+    selects.value = [];
+};
+
+const onBatchRemove = () => {
+    if (selects.value.length === 0) {
+        MsgWarning('请先选择镜像');
+        return;
+    }
+    names.value = selects.value.map((row: Container.ImageInfo) => row.id.replaceAll('sha256:', '').substring(0, 12));
+    opRef.value.acceptParams({
+        title: i18n.global.t('commons.button.delete'),
+        names: selects.value.map((row: Container.ImageInfo) =>
+            row.tags?.length ? row.tags.join(' ') : row.id.replaceAll('sha256:', '').substring(0, 12),
+        ),
+        msg: i18n.global.t('commons.msg.operatorHelper', [
+            i18n.global.t('container.image'),
+            i18n.global.t('commons.button.delete'),
+        ]),
+        api: null,
+        params: null,
+    });
+};
+
+watch([() => data.value?.length, isExist, isActive], () => nextTick(adjustTableHeight));
 
 const onSubmitDelete = async () => {
     loading.value = true;
@@ -703,52 +735,71 @@ const buttons = [
     line-height: 32px;
     color: var(--el-text-color-primary);
 }
-.dp-header-actions {
+.dp-batch {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 12px;
+}
+.dp-batch-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 16px;
     flex-wrap: wrap;
 }
-
-.dp-filter {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: 16px;
-    padding: 16px;
+.dp-batch-row-head {
+    padding: 8px 12px;
     background: #fafafa;
     border: 1px solid #f0f0f0;
     border-radius: 8px;
 }
-.dp-filter-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 300px;
-    max-width: 100%;
-
-    label {
-        font-size: 13px;
-        color: var(--el-text-color-regular);
-    }
-
-    :deep(.el-input__wrapper) {
-        border-radius: 6px;
-    }
+.dp-batch-row-body {
+    padding: 0 12px;
 }
-.dp-filter-actions {
+.dp-batch-left {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
 }
-.dp-collapse-icon {
-    margin-left: 2px;
-    font-size: 12px;
+.dp-batch-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 12px;
 }
-.dp-filter-collapsed {
-    margin-top: 12px;
+.dp-batch-badge {
+    position: absolute;
+    top: -10px;
+    right: -14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: #fff;
+    background: #ff4d4f;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #fafafa;
+}
+.dp-batch-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-batch-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    :deep(.el-input) {
+        width: 180px;
+    }
 }
 
 .dp-table-toolbar {
@@ -756,7 +807,6 @@ const buttons = [
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 4px 0 8px;
 }
 
 /* AntD-like table look */

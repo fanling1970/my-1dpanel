@@ -17,62 +17,49 @@
                     </div>
                     <div class="dp-header">
                         <div class="dp-title">网络列表</div>
-                        <div class="dp-header-actions">
-                            <el-button v-permission type="primary" @click="onCreate()">
-                                {{ $t('commons.button.create') }}
-                            </el-button>
-                            <el-button v-permission @click="onClean()">
-                                {{ $t('container.networkPrune') }}
-                            </el-button>
-                        </div>
                     </div>
-                    <div class="dp-filter" v-if="!filterCollapsed">
-                        <div class="dp-filter-item">
-                            <label>名称</label>
-                            <el-input
-                                v-model="searchName"
-                                clearable
-                                placeholder="请输入"
-                                @keyup.enter="search()"
-                                @clear="search()"
-                            />
+                    <div class="dp-batch">
+                        <div class="dp-batch-row dp-batch-row-head">
+                            <div class="dp-batch-left">
+                                <el-button v-permission type="primary" @click="onCreate()">
+                                    {{ $t('commons.button.create') }}
+                                </el-button>
+                                <el-button v-permission @click="onClean()">
+                                    {{ $t('container.networkPrune') }}
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <div class="dp-batch-search">
+                                    <el-input
+                                        v-model="searchName"
+                                        clearable
+                                        placeholder="请输入"
+                                        @keyup.enter="search()"
+                                        @clear="search()"
+                                    />
+                                    <el-button type="primary" @click="search()">查询</el-button>
+                                    <el-button @click="onResetFilter">重置</el-button>
+                                </div>
+                            </div>
                         </div>
-                        <div class="dp-filter-actions">
-                            <el-button @click="onResetFilter">重置</el-button>
-                            <el-button type="primary" @click="search()">查询</el-button>
-                            <el-button link type="primary" @click="filterCollapsed = true">
-                                收起
-                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
-                            </el-button>
-                        </div>
-                    </div>
-                    <div class="dp-filter-collapsed" v-else>
-                        <el-button link type="primary" @click="filterCollapsed = false">
-                            展开筛选
-                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
-                        </el-button>
-                    </div>
-                    <div class="dp-batch" v-if="!filterCollapsed">
-                        <div class="dp-batch-left">
-                            <span class="dp-batch-count">已选 {{ selects.length }} 项</span>
-                            <el-button
-                                link
-                                type="primary"
-                                :disabled="selects.length === 0"
-                                @click="onCancelSelect"
-                            >
-                                取消选择
-                            </el-button>
-                        </div>
-                        <div class="dp-batch-actions">
-                            <el-button
-                                type="danger"
-                                plain
-                                :disabled="selects.length === 0"
-                                @click="batchDelete(null)"
-                            >
-                                批量删除
-                            </el-button>
+                        <div class="dp-batch-row dp-batch-row-body">
+                            <div class="dp-batch-left">
+                                <div class="dp-batch-select-wrap">
+                                    <el-button @click="onCancelSelect">取消选择</el-button>
+                                    <span v-if="selects.length > 0" class="dp-batch-badge">
+                                        {{ selects.length }}
+                                    </span>
+                                </div>
+                                <el-button type="primary" plain>
+                                    批量操作
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <el-button type="danger" :icon="Delete" @click="onBatchRemove">批量删除</el-button>
+                                <TableRefresh @search="search()" />
+                                <TableSetting title="network-refresh" @search="search()" />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -87,14 +74,8 @@
                     v-model:selects="selects"
                     :data="data"
                     @search="search"
-                    :heightDiff="300"
+                    :heightDiff="heightDiff"
                 >
-                    <template #toolbar>
-                        <div class="dp-table-toolbar">
-                            <TableRefresh @search="search()" />
-                            <TableSetting title="network-refresh" @search="search()" />
-                        </div>
-                    </template>
                     <el-table-column type="selection" :selectable="selectable" fix />
                     <el-table-column
                         label="名称"
@@ -163,22 +144,24 @@
 import { useSearchState } from '@/utils/search-reset';
 import CreateDialog from '@/views/container/network/create/index.vue';
 import DetailDrawer from '@/views/container/network/detail/index.vue';
-import { toRef, reactive, ref } from 'vue';
+import { toRef, reactive, ref, nextTick, watch } from 'vue';
 import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
-import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
+import { ArrowDown, Delete } from '@element-plus/icons-vue';
 import { deleteNetwork, searchNetwork, inspect, containerPrune } from '@/api/modules/container';
 import { Container } from '@/api/interface/container';
 import TaskLog from '@/components/log/task/index.vue';
 import i18n from '@/lang';
 import { ElMessageBox } from 'element-plus';
 import DockerStatus from '@/views/container/docker-status/index.vue';
+import { MsgWarning } from '@/utils/message';
+import { useFitTableHeight } from '@/views/container/use-fit-table-height';
 
 const loading = ref();
 const detailDrawerRef = ref();
 const taskLogRef = ref();
 const networkTableRef = ref();
-const filterCollapsed = ref(false);
+const { heightDiff, adjustTableHeight } = useFitTableHeight(networkTableRef);
 
 const data = ref();
 const selects = ref<any>([]);
@@ -213,6 +196,15 @@ const onResetFilter = () => {
 
 const onCancelSelect = () => {
     networkTableRef.value?.clearSelects();
+    selects.value = [];
+};
+
+const onBatchRemove = () => {
+    if (selects.value.length === 0) {
+        MsgWarning('请先选择网络');
+        return;
+    }
+    batchDelete(null);
 };
 
 const onClean = () => {
@@ -299,6 +291,8 @@ const batchDelete = async (row: Container.NetworkInfo | null) => {
     });
 };
 
+watch([() => data.value?.length, isExist, isActive], () => nextTick(adjustTableHeight));
+
 const onInspect = async (id: string) => {
     const res = await inspect({ id: id, type: 'network', detail: '' });
     let networkData = JSON.parse(res.data);
@@ -357,80 +351,71 @@ const buttons = [
     line-height: 32px;
     color: var(--el-text-color-primary);
 }
-.dp-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-
-.dp-filter {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: 16px;
-    padding: 16px;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 8px;
-}
-.dp-filter-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 300px;
-    max-width: 100%;
-
-    label {
-        font-size: 13px;
-        color: var(--el-text-color-regular);
-    }
-
-    :deep(.el-input__wrapper) {
-        border-radius: 6px;
-    }
-}
-.dp-filter-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.dp-collapse-icon {
-    margin-left: 2px;
-    font-size: 12px;
-}
-.dp-filter-collapsed {
-    margin-top: 12px;
-}
-
 .dp-batch {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 20px;
     margin-top: 12px;
+}
+.dp-batch-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.dp-batch-row-head {
     padding: 8px 12px;
     background: #fafafa;
     border: 1px solid #f0f0f0;
     border-radius: 8px;
 }
+.dp-batch-row-body {
+    padding: 0 12px;
+}
 .dp-batch-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-.dp-batch-count {
-    font-size: 13px;
-    color: var(--el-text-color-regular);
-}
-.dp-batch-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+}
+.dp-batch-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 12px;
+}
+.dp-batch-badge {
+    position: absolute;
+    top: -10px;
+    right: -14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: #fff;
+    background: #ff4d4f;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #fafafa;
+}
+.dp-batch-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-batch-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    :deep(.el-input) {
+        width: 180px;
+    }
 }
 
 .dp-table-toolbar {
@@ -438,7 +423,6 @@ const buttons = [
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 4px 0 8px;
 }
 
 .dp-name-cell {

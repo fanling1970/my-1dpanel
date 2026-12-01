@@ -17,72 +17,80 @@
                     </div>
                     <div class="dp-header">
                         <div class="dp-title">编排列表</div>
-                        <div class="dp-header-actions">
-                            <el-button v-permission type="primary" @click="onOpenDialog()">
-                                {{ $t('commons.button.create') }}
-                            </el-button>
-                            <el-button v-permission @click="onImportCompose()">
-                                {{ $t('commons.button.import') }}
-                            </el-button>
-                        </div>
                     </div>
-                    <div class="dp-filter" v-if="!filterCollapsed">
-                        <div class="dp-filter-item">
-                            <label>名称</label>
-                            <el-input
-                                v-model="searchName"
-                                clearable
-                                placeholder="请输入"
-                                @keyup.enter="search()"
-                                @clear="search()"
-                            />
+                    <div class="dp-batch">
+                        <div class="dp-batch-row dp-batch-row-head">
+                            <div class="dp-batch-left">
+                                <el-button v-permission type="primary" @click="onOpenDialog()">
+                                    {{ $t('commons.button.create') }}
+                                </el-button>
+                                <el-button v-permission @click="onImportCompose()">
+                                    {{ $t('commons.button.import') }}
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <div class="dp-batch-search">
+                                    <el-input
+                                        v-model="searchName"
+                                        clearable
+                                        placeholder="请输入"
+                                        @keyup.enter="search()"
+                                        @clear="search()"
+                                    />
+                                    <el-button type="primary" @click="search()">查询</el-button>
+                                    <el-button @click="onResetFilter">重置</el-button>
+                                </div>
+                            </div>
                         </div>
-                        <div class="dp-filter-actions">
-                            <el-button @click="onResetFilter">重置</el-button>
-                            <el-button type="primary" @click="search()">查询</el-button>
-                            <el-button link type="primary" @click="filterCollapsed = true">
-                                收起
-                                <el-icon class="dp-collapse-icon"><ArrowUp /></el-icon>
-                            </el-button>
+                        <div class="dp-batch-row dp-batch-row-body">
+                            <div class="dp-batch-left">
+                                <div class="dp-batch-select-wrap">
+                                    <el-button @click="onCancelSelect">取消选择</el-button>
+                                    <span v-if="selects.length > 0" class="dp-batch-badge">
+                                        {{ selects.length }}
+                                    </span>
+                                </div>
+                                <el-button type="primary" plain>
+                                    批量操作
+                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                                </el-button>
+                            </div>
+                            <div class="dp-batch-right">
+                                <el-button type="danger" :icon="Delete" @click="onBatchRemove">批量删除</el-button>
+                                <el-tooltip
+                                    :content="
+                                        includeAppStore
+                                            ? $t('container.includeAppstore')
+                                            : $t('container.excludeAppstore')
+                                    "
+                                >
+                                    <el-button
+                                        :type="includeAppStore ? '' : 'primary'"
+                                        @click="searchWithAppShow(!includeAppStore)"
+                                        :icon="includeAppStore ? 'View' : 'Hide'"
+                                    />
+                                </el-tooltip>
+                                <TableRefresh @search="search()" />
+                                <TableSetting title="container-refresh" @search="refresh()" />
+                            </div>
                         </div>
-                    </div>
-                    <div class="dp-filter-collapsed" v-else>
-                        <el-button link type="primary" @click="filterCollapsed = false">
-                            展开筛选
-                            <el-icon class="dp-collapse-icon"><ArrowDown /></el-icon>
-                        </el-button>
                     </div>
                 </div>
             </template>
             <template #main>
                 <ComplexTable
+                    ref="composeTableRef"
+                    :selection-context="() => [searchName, includeAppStore]"
                     :cache-pagination="false"
+                    v-model:selects="selects"
                     :pagination-config="paginationConfig"
                     :data="data"
                     @search="search"
                     row-key="name"
                     style="width: 100%"
-                    :heightDiff="300"
+                    :heightDiff="heightDiff"
                 >
-                    <template #toolbar>
-                        <div class="dp-table-toolbar">
-                            <el-tooltip
-                                :content="
-                                    includeAppStore
-                                        ? $t('container.includeAppstore')
-                                        : $t('container.excludeAppstore')
-                                "
-                            >
-                                <el-button
-                                    :type="includeAppStore ? '' : 'primary'"
-                                    @click="searchWithAppShow(!includeAppStore)"
-                                    :icon="includeAppStore ? 'View' : 'Hide'"
-                                />
-                            </el-tooltip>
-                            <TableRefresh @search="search()" />
-                            <TableSetting title="container-refresh" @search="refresh()" />
-                        </div>
-                    </template>
+                    <el-table-column type="selection" width="32" />
                     <el-table-column label="名称" min-width="220" prop="name" show-overflow-tooltip>
                         <template #default="{ row }">
                             <div class="dp-name-cell">
@@ -483,7 +491,7 @@
 <script lang="ts" setup>
 import { TABLE_OVERFLOW_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
-import { computed, h, reactive, ref, toRef } from 'vue';
+import { computed, h, nextTick, reactive, ref, toRef, watch } from 'vue';
 import CodemirrorPro from '@/components/codemirror-pro/index.vue';
 import ContainerLog from '@/components/log/container/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
@@ -511,27 +519,30 @@ import DockerStatus from '@/views/container/docker-status/index.vue';
 import i18n from '@/lang';
 import { Container } from '@/api/interface/container';
 import { routerToFileWithPath } from '@/utils/router';
-import { MsgError, MsgSuccess } from '@/utils/message';
+import { MsgError, MsgSuccess, MsgWarning } from '@/utils/message';
 import { computeCPU, computeSize2, computeSizeForDocker } from '@/utils/size';
 import { newUUID } from '@/utils/id';
-import { ArrowDown, ArrowUp } from '@element-plus/icons-vue';
+import { ArrowDown, Delete } from '@element-plus/icons-vue';
 import { Rules } from '@/global/form-rules';
 import { loadBaseDir } from '@/api/modules/setting';
 import { ElCheckbox, ElForm } from 'element-plus';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { useFitTableHeight } from '@/views/container/use-fit-table-height';
 
 const { currentNode, isAdminOrNodeAdmin, isMobile } = useGlobalStore();
 
 const data = ref<any[]>([]);
 const loading = ref(false);
 const detailLoading = ref(false);
-const filterCollapsed = ref(false);
 const drawerVisible = ref(false);
 const currentCompose = ref<Container.ComposeInfo | null>(null);
 const currentYamlPath = ref('');
 const composeContainers = ref([]);
 const composeContent = ref('');
 
+const composeTableRef = ref();
+const selects = ref<any[]>([]);
+const { heightDiff, adjustTableHeight } = useFitTableHeight(composeTableRef);
 const dialogDelRef = ref();
 const containerInspectRef = ref();
 const terminalDialogRef = ref();
@@ -843,6 +854,46 @@ const onDelete = (row: any) => {
     });
 };
 
+const onCancelSelect = () => {
+    composeTableRef.value?.clearSelects();
+    selects.value = [];
+};
+
+const onBatchRemove = () => {
+    if (selects.value.length === 0) {
+        MsgWarning('请先选择编排');
+        return;
+    }
+    ElMessageBox.confirm(`确认删除选中的 ${selects.value.length} 个编排？`, i18n.global.t('commons.button.delete'), {
+        confirmButtonText: i18n.global.t('commons.button.confirm'),
+        cancelButtonText: i18n.global.t('commons.button.cancel'),
+        type: 'warning',
+    })
+        .then(async () => {
+            loading.value = true;
+            const items = [...selects.value];
+            try {
+                for (const item of items) {
+                    await composeOperate({
+                        name: item.name,
+                        path: item.path,
+                        operation: 'delete',
+                        withFile: false,
+                        force: false,
+                    });
+                }
+                MsgSuccess(i18n.global.t('commons.msg.deleteSuccess'));
+                onCancelSelect();
+                search();
+            } finally {
+                loading.value = false;
+            }
+        })
+        .catch(() => {});
+};
+
+watch([() => data.value.length, isExist, isActive], () => nextTick(adjustTableHeight));
+
 const onBackupList = (row: Container.ComposeInfo) => {
     dialogBackupRef.value?.acceptParams({
         type: 'compose',
@@ -1118,52 +1169,71 @@ const buttons = [
     line-height: 32px;
     color: var(--el-text-color-primary);
 }
-.dp-header-actions {
+.dp-batch {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 12px;
+}
+.dp-batch-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 16px;
     flex-wrap: wrap;
 }
-
-.dp-filter {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-top: 16px;
-    padding: 16px;
+.dp-batch-row-head {
+    padding: 8px 12px;
     background: #fafafa;
     border: 1px solid #f0f0f0;
     border-radius: 8px;
 }
-.dp-filter-item {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 300px;
-    max-width: 100%;
-
-    label {
-        font-size: 13px;
-        color: var(--el-text-color-regular);
-    }
-
-    :deep(.el-input__wrapper) {
-        border-radius: 6px;
-    }
+.dp-batch-row-body {
+    padding: 0 12px;
 }
-.dp-filter-actions {
+.dp-batch-left {
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-wrap: wrap;
 }
-.dp-collapse-icon {
-    margin-left: 2px;
-    font-size: 12px;
+.dp-batch-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 12px;
 }
-.dp-filter-collapsed {
-    margin-top: 12px;
+.dp-batch-badge {
+    position: absolute;
+    top: -10px;
+    right: -14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 16px;
+    color: #fff;
+    background: #ff4d4f;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #fafafa;
+}
+.dp-batch-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.dp-batch-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    :deep(.el-input) {
+        width: 180px;
+    }
 }
 
 .dp-table-toolbar {
@@ -1171,7 +1241,6 @@ const buttons = [
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 4px 0 8px;
 }
 
 .dp-name-cell {
