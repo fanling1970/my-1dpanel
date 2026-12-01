@@ -195,7 +195,7 @@
                     style="width: 100%"
                     :columns="columns"
                     localKey="containerColumn"
-                    :heightDiff="300"
+                    :heightDiff="heightDiff"
                 >
                     <el-table-column type="selection" width="32" />
                     <el-table-column
@@ -427,7 +427,7 @@ import Uploads from '@/components/upload/index.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
 import ContainerLogDialog from '@/components/log/container-drawer/index.vue';
 import Status from '@/components/status/index.vue';
-import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue';
+import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, nextTick, reactive, ref, watch } from 'vue';
 import { showImageProxyRequired, isRuntimeProxyRequired } from '@/utils/image-remote';
 import {
     ArrowDown,
@@ -785,6 +785,48 @@ const onImageCheckUpdateCommand = async (command: string) => {
         if (node === currentNode.value) imageCheckUpdateBusy.value = false;
     }
 };
+const heightDiff = ref(300);
+const baseHeightDiff = 300;
+let heightAdjustFrame = 0;
+
+const adjustTableHeight = () => {
+    cancelAnimationFrame(heightAdjustFrame);
+    heightAdjustFrame = requestAnimationFrame(() => {
+        if (viewMode.value !== 'table') return;
+        const tableEl = containerTableRef.value?.$el as HTMLElement | undefined;
+        const appMain = tableEl?.closest('.app-main') as HTMLElement | null;
+        if (!tableEl || !appMain) return;
+        const appStyle = getComputedStyle(appMain);
+        const appRect = appMain.getBoundingClientRect();
+        const tableContentTop =
+            tableEl.getBoundingClientRect().top - (appRect.top + appMain.clientTop) + appMain.scrollTop;
+        const available =
+            appMain.clientHeight -
+            parseFloat(appStyle.paddingTop || '0') -
+            parseFloat(appStyle.paddingBottom || '0') -
+            tableContentTop;
+        const cardBody = tableEl.closest('.el-card__body') as HTMLElement | null;
+        const cardInset = cardBody ? parseFloat(getComputedStyle(cardBody).paddingBottom || '0') + 1 : 0;
+        const overflow = tableEl.offsetHeight - (available - cardInset);
+        if (overflow > 1) {
+            heightDiff.value = Math.min(600, heightDiff.value + Math.ceil(overflow));
+        }
+    });
+};
+
+const resetTableHeight = () => {
+    heightDiff.value = baseHeightDiff;
+    nextTick(adjustTableHeight);
+};
+
+onMounted(() => {
+    nextTick(adjustTableHeight);
+    window.addEventListener('resize', resetTableHeight);
+});
+onActivated(() => nextTick(adjustTableHeight));
+onBeforeUnmount(() => window.removeEventListener('resize', resetTableHeight));
+watch([() => data.value.length, viewMode, isExist, isActive], () => nextTick(adjustTableHeight));
+
 onMounted(startImageCheckUpdatePolling);
 onMounted(() => document.addEventListener('visibilitychange', restartImageCheckUpdatePolling));
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', restartImageCheckUpdatePolling));
