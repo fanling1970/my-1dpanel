@@ -483,7 +483,7 @@ defineExpose({
 
 <style lang="scss" scoped>
 .jump {
-    color: $primary-color;
+    color: var(--panel-link-text-color);
     cursor: pointer;
     &:hover {
         color: #74a4f3;

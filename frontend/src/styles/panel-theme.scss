@@ -1,0 +1,377 @@
+/* 基础主题风格：字号、文本布局、蒙层风格、对话框模式 */
+
+/* 主题字号 */
+html[data-panel-font-size='small'] {
+    --panel-font-size: 12px;
+}
+html[data-panel-font-size='standard'] {
+    --panel-font-size: 13px;
+}
+html[data-panel-font-size='large'] {
+    --panel-font-size: 14px;
+}
+html[data-panel-font-size='xlarge'] {
+    --panel-font-size: 16px;
+}
+html[data-panel-font-size] body {
+    font-size: var(--panel-font-size);
+}
+html[data-panel-font-size] .el-table {
+    font-size: var(--panel-font-size);
+}
+html[data-panel-font-size] .el-table__header th {
+    font-size: calc(var(--panel-font-size) + 2px);
+}
+html[data-panel-font-size] .el-form-item__label,
+html[data-panel-font-size] .el-menu-item,
+html[data-panel-font-size] .el-button,
+html[data-panel-font-size] .el-radio-button__inner {
+    font-size: var(--panel-font-size);
+}
+
+/* 文本布局：紧凑模式为全局等比缩放。
+ * 根级 zoom 统一缩小所有硬编码 px（字号、间距、行高、图标、表格与弹窗容器），
+ * 再对依赖视口的布局与浮层做补偿，避免留白、滚动条与下拉定位偏移。 */
+html[data-panel-text-layout='compact'] {
+    --panel-compact-scale: 0.9;
+    --panel-compact-scale-inverse: 1.1111111;
+    --panel-compact-font-size: calc(var(--panel-font-size, 13px) * 0.9);
+}
+/* 整体等比缩放：文本、菜单、表格、卡片、弹窗与抽屉容器一并收缩 */
+html[data-panel-text-layout='compact'] body {
+    zoom: var(--panel-compact-scale);
+    /* Element 组件默认按 14px 基准，这里与主题字号对齐，弹层内文字才不会更大 */
+    --el-font-size-base: var(--panel-font-size, 13px);
+}
+/* 缩放后 100vh 只占 90%，由固定铺满的应用容器接管视口，并收敛多余滚动条 */
+html[data-panel-text-layout='compact'],
+html[data-panel-text-layout='compact'] body {
+    overflow: hidden;
+}
+html[data-panel-text-layout='compact'] #app {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+}
+html[data-panel-text-layout='compact'] .app-wrapper.relative,
+html[data-panel-text-layout='compact'] .main-container {
+    height: 100%;
+}
+/* 浮层（下拉、提示、日期面板等）反向缩放，保持定位精确，内部按紧凑字号渲染 */
+html[data-panel-text-layout='compact'] .el-popper {
+    zoom: var(--panel-compact-scale-inverse);
+    font-size: var(--panel-compact-font-size);
+}
+html[data-panel-text-layout='compact'] .el-select-dropdown__item {
+    height: 30px;
+    line-height: 30px;
+    padding: 0 24px;
+}
+html[data-panel-text-layout='compact'] .el-dropdown-menu__item {
+    padding: 4px 12px;
+}
+html[data-panel-text-layout='compact'] .sidebar-container-popper .el-menu {
+    padding: 2px 6px;
+}
+html[data-panel-text-layout='compact'] .sidebar-container-popper .el-menu-item {
+    height: 36px;
+    line-height: 36px;
+    font-size: var(--panel-compact-font-size) !important;
+}
+/* 顶部标签与页面标签：行高、内边距收紧 */
+html[data-panel-text-layout='compact'] .el-tabs {
+    --el-tabs-header-height: 30px;
+}
+html[data-panel-text-layout='compact'] .el-tabs__item {
+    padding: 0 8px;
+}
+html[data-panel-text-layout='compact'] .el-tabs__header {
+    margin-bottom: 8px;
+}
+html[data-panel-text-layout='compact'] .common-tabs {
+    margin-left: 12px !important;
+    margin-right: 12px !important;
+    margin-bottom: 4px !important;
+}
+/* 顶部模块标签实际是 RouterButton（el-radio-button），按最小宽度控制标签间隔 */
+html[data-panel-text-layout='compact'] .router_card_button .el-radio-button__inner {
+    min-width: 80px;
+}
+/* Element 描述列表与日志正文写死 14px，收紧到主题字号，弹层内与主窗口一致 */
+html[data-panel-text-layout='compact'] .el-descriptions__body .el-descriptions__table .el-descriptions__cell,
+html[data-panel-text-layout='compact'] .log-content {
+    font-size: var(--panel-font-size, 13px) !important;
+}
+/* 左侧菜单变小并向上收缩 */
+html[data-panel-text-layout='compact'] .custom-menu .el-menu-item,
+html[data-panel-text-layout='compact'] .custom-menu .el-sub-menu__title {
+    height: 32px !important;
+    line-height: 32px !important;
+    margin: 2px 0 !important;
+}
+html[data-panel-text-layout='compact'] .sidebar-container .el-scrollbar .el-menu {
+    padding-top: 2px;
+}
+/* 主内容区变小并向左上角收缩 */
+html[data-panel-text-layout='compact'] .app-main {
+    padding: 4px 14px;
+}
+/* 表格行与单元格收紧 */
+html[data-panel-text-layout='compact'] .el-table th.el-table__cell,
+html[data-panel-text-layout='compact'] .el-table td.el-table__cell {
+    padding: 4px 0;
+}
+html[data-panel-text-layout='compact'] .el-table .cell {
+    padding: 0 8px;
+    line-height: 18px;
+}
+/* 卡片、表单、弹窗容器收紧 */
+html[data-panel-text-layout='compact'] .el-card {
+    --el-card-padding: 12px;
+}
+html[data-panel-text-layout='compact'] .el-form-item {
+    margin-bottom: 14px;
+}
+html[data-panel-text-layout='compact'] .el-dialog {
+    --el-dialog-padding-primary: 12px;
+    --el-dialog-content-font-size: var(--panel-font-size, 13px);
+}
+html[data-panel-text-layout='compact'] .el-dialog__header {
+    padding: 12px 16px 8px;
+}
+html[data-panel-text-layout='compact'] .el-dialog__body {
+    padding: 12px 16px;
+}
+/* 应用商店等页面的分类标签 */
+html[data-panel-text-layout='compact'] .el-check-tag {
+    padding: 3px 8px;
+}
+/* 消息提示在缩放后仍保持水平居中 */
+html[data-panel-text-layout='compact'] .el-message {
+    left: 0;
+    right: 0;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+    transform: none;
+}
+
+/* 蒙层风格 */
+html[data-panel-overlay='frosted'] .el-overlay {
+    background-color: rgba(0, 0, 0, 0.25) !important;
+    backdrop-filter: blur(6px);
+}
+html[data-panel-overlay='transparent'] .el-overlay {
+    background-color: transparent !important;
+}
+
+/* 打开方式=对话框：未使用 DialogPro 的独立抽屉也居中显示 */
+html[data-panel-open-mode='dialog'] .el-drawer {
+    inset: 0 !important;
+    margin: auto !important;
+    width: 65% !important;
+    height: fit-content !important;
+    max-height: 78vh;
+    transform: none !important;
+    border-radius: 6px;
+}
+html[data-panel-open-mode='dialog'] .el-drawer .el-drawer__body {
+    overflow: auto;
+}
+
+/* 背景三层（自下而上）：项目背景 -> 主窗口背景 -> 弹窗背景，互不影响 */
+/* 1. 项目背景（最底层主背景）：固定使用基础项目背景 */
+.app-main {
+    background-color: var(--panel-project-bg-color);
+}
+
+/* 2. 主窗口背景（项目背景之上）：内容区卡片与容器页，新增页面默认继承 */
+html[data-panel-window-bg] .app-main .el-card,
+html[data-panel-window-bg] .app-main .content-container__main {
+    background-color: var(--panel-window-bg-color) !important;
+}
+/* 顶部模块按钮组（容器/compose/镜像等）所在的整条卡片跟随顶栏浅色层，
+   与按钮底色同源，避免出现「白按钮 + 彩条」的割裂感 */
+html[data-panel-window-bg] .app-main .el-card.router_card,
+html[data-panel-window-bg] .app-main .el-card.cached-tabs {
+    background-color: var(--panel-tabs-bg-color, var(--panel-window-bg-color)) !important;
+}
+
+/* 顶部菜单栏（页签）取独立的浅色层，未设置时回落主窗口色 */
+html[data-panel-window-bg] .common-tabs,
+html[data-panel-window-bg] .common-tabs .el-tabs__header,
+html[data-panel-window-bg] .common-tabs .el-tabs__nav-wrap,
+html[data-panel-window-bg] .common-tabs .el-tabs__nav,
+html[data-panel-window-bg] .common-tabs .el-tabs__item,
+html[data-panel-window-bg] .common-tabs .el-tabs__nav-next,
+html[data-panel-window-bg] .common-tabs .el-tabs__nav-prev {
+    background-color: var(--panel-tabs-bg-color, var(--panel-window-bg-color)) !important;
+}
+/* 内容区内就地渲染的弹层不套用主窗口色，避免串层 */
+html[data-panel-window-bg] .app-main .el-overlay .el-card {
+    background-color: var(--el-fill-color-blank) !important;
+}
+html[data-panel-window-bg] .app-main .el-table {
+    --el-table-bg-color: var(--panel-window-bg-color);
+    --el-table-tr-bg-color: var(--panel-window-bg-color);
+    --el-table-header-bg-color: var(--panel-window-bg-color);
+}
+html[data-panel-window-bg] .app-main .el-table-v2 {
+    --el-bg-color: var(--panel-window-bg-color);
+}
+
+/* 3. 弹窗背景（最上层）：只作用于对话框/抽屉/消息框及其内部卡片，不影响项目背景与主窗口 */
+
+/* 自定义主题风格：弹出窗背景色 */
+html[data-panel-popup-bg] .el-dialog,
+html[data-panel-popup-bg] .el-drawer,
+html[data-panel-popup-bg] .el-message-box {
+    background-color: var(--panel-popup-bg-color);
+}
+html[data-panel-popup-bg] .el-dialog .el-card,
+html[data-panel-popup-bg] .el-drawer .el-card,
+html[data-panel-popup-bg] .el-message-box .el-card {
+    background-color: var(--panel-popup-bg-color);
+}
+html[data-panel-popup-bg] .el-dialog .el-table,
+html[data-panel-popup-bg] .el-drawer .el-table {
+    --el-table-bg-color: var(--panel-popup-bg-color);
+    --el-table-tr-bg-color: var(--panel-popup-bg-color);
+    --el-table-header-bg-color: var(--panel-popup-bg-color);
+}
+/* 描述列表：Element Plus 默认用 --el-fill-color-light 填充带边框的 label 单元格，
+   弹窗内统一改为弹出窗口背景色，避免详情页出现与弹窗不一致的灰底 */
+html[data-panel-popup-bg] .el-dialog,
+html[data-panel-popup-bg] .el-drawer,
+html[data-panel-popup-bg] .el-message-box {
+    --el-descriptions-item-bordered-label-background: var(--panel-popup-bg-color);
+}
+html[data-panel-popup-bg] .el-dialog .el-descriptions__body,
+html[data-panel-popup-bg] .el-drawer .el-descriptions__body,
+html[data-panel-popup-bg] .el-message-box .el-descriptions__body {
+    background-color: var(--panel-popup-bg-color);
+}
+
+/* 基础文本：菜单文本不走基础文本体系，另有菜单分类 */
+html[data-panel-text-color] {
+    --el-text-color-primary: var(--panel-text-color);
+    --el-text-color-regular: var(--panel-text-color);
+    --el-text-color-secondary: var(--panel-text-color);
+    --el-table-text-color: var(--panel-text-color);
+    --el-table-header-text-color: var(--panel-text-color);
+}
+
+/* 自定义颜色模式：按所选基底复用暗色/浅色的整套根节点令牌，
+   由 data-theme=custom 与 data-custom-mode 标记；派生行内令牌优先，
+   手填颜色按语义族覆盖，未配置（#00000000）时沿用派生值。 */
+html[data-theme='custom'][data-custom-mode='dark'] {
+    color-scheme: dark;
+}
+html[data-theme='custom'][data-custom-mode='light'] {
+    color-scheme: light;
+}
+
+/* 菜单文本：独立分类，品牌色只控制菜单选中/悬停强调色与指示条 */
+.el-menu {
+    --el-menu-text-color: var(--panel-menu-text-color);
+}
+.el-tabs {
+    --el-text-color-regular: var(--panel-menu-text-color);
+}
+
+/* 链接文本：始终与品牌色解耦；未自定义时沿用基础主题链接色 */
+a {
+    color: var(--panel-link-text-color);
+}
+.el-link:not(.el-link--danger):not(.el-link--success):not(.el-link--warning):not(.el-link--info),
+.el-button.is-link:not(.el-button--danger):not(.el-button--success):not(.el-button--warning):not(.el-button--info):not(
+        .is-disabled
+    ),
+.table-link,
+.el-text--primary,
+.el-text.cursor-pointer {
+    color: var(--panel-link-text-color) !important;
+}
+html[data-panel-border-color] .el-card,
+html[data-panel-border-color] .el-table,
+html[data-panel-border-color] .el-input__wrapper,
+html[data-panel-border-color] .el-select__wrapper,
+html[data-panel-border-color] .el-dialog,
+html[data-panel-border-color] .el-drawer,
+html[data-panel-border-color] .el-menu,
+html[data-panel-border-color] .el-menu-item,
+html[data-panel-border-color] .el-sub-menu__title,
+html[data-panel-border-color] .sidebar-container {
+    border-color: var(--panel-border-color);
+}
+
+/* 自定义主题风格：圆角 */
+html[data-panel-style-enabled='true'] .el-dialog,
+html[data-panel-style-enabled='true'] .el-drawer,
+html[data-panel-style-enabled='true'] .el-card,
+html[data-panel-style-enabled='true'] .el-button,
+html[data-panel-style-enabled='true'] .el-input__wrapper,
+html[data-panel-style-enabled='true'] .el-select__wrapper,
+html[data-panel-style-enabled='true'] .el-message-box {
+    border-radius: var(--panel-radius, 6px);
+}
+
+/* 自定义主题风格：线框化 */
+html[data-panel-wireframe='true'] .el-card,
+html[data-panel-wireframe='true'] .el-dialog,
+html[data-panel-wireframe='true'] .el-drawer,
+html[data-panel-wireframe='true'] .el-button,
+html[data-panel-wireframe='true'] .el-input__wrapper,
+html[data-panel-wireframe='true'] .el-select__wrapper,
+html[data-panel-wireframe='true'] .el-table,
+html[data-panel-wireframe='true'] .el-message-box {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    box-sizing: border-box;
+}
+html[data-panel-wireframe='true'] .el-card,
+html[data-panel-wireframe='true'] .el-table,
+html[data-panel-wireframe='true'] .el-dialog,
+html[data-panel-wireframe='true'] .el-drawer,
+html[data-panel-wireframe='true'] .el-message-box {
+    border: 1px solid var(--el-border-color) !important;
+    box-sizing: border-box;
+}
+html[data-panel-wireframe='true'] .el-menu-item,
+html[data-panel-wireframe='true'] .el-sub-menu__title {
+    border-bottom: 1px solid var(--el-border-color) !important;
+    box-sizing: border-box;
+}
+
+/* 自定义主题风格：全窗口最底层背景 */
+.panel-custom-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.panel-custom-bg img,
+.panel-custom-bg video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+html[data-panel-custom-bg] .app-wrapper,
+html[data-panel-custom-bg] .main-container,
+html[data-panel-custom-bg] .app-main,
+html[data-panel-custom-bg] .common-tabs,
+html[data-panel-custom-bg] .app-sidebar,
+html[data-panel-custom-bg] .sidebar-container,
+html[data-panel-custom-bg] .el-menu {
+    background-color: transparent !important;
+}
+/* 自定义背景图下，仅侧栏底部三处（主节点、用户、退出按钮）保留侧栏底色，
+   使其底色与悬停表现同未上传背景图时一致 */
+html[data-panel-custom-bg] .sidebar-container .node-selector,
+html[data-panel-custom-bg] .sidebar-container .user-actions {
+    background-color: var(--panel-menu-bg-color);
+}
+

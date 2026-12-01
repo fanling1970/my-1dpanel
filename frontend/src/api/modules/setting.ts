@@ -6,6 +6,10 @@ import { Setting } from '../interface/setting';
 import { TimeoutEnum } from '@/enums/http-enum';
 import { App } from '../interface/app';
 
+export const uploadThemeAsset = (params: FormData) => {
+    return http.upload<{ name: string; url: string }>('/core/settings/theme/upload', params);
+};
+
 // license
 export const uploadLicense = (oldLicense: string, params: FormData) => {
     if (oldLicense === '') {
@@ -76,6 +80,9 @@ export const restoreCommunity = (mode: Setting.CommunityRestoreMode) => {
 export const loadBaseDir = (node?: string) => {
     const query = node ? `?operateNode=${node}` : '';
     return http.get<string>(`/settings/basedir${query}`);
+};
+export const loadHostDataDir = () => {
+    return http.get<Setting.HostDataDirInfo>(`/settings/host-datadir`);
 };
 export const loadWebsiteDir = () => {
     return http.get<string>(`/settings/website/dir`);

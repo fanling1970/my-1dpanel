@@ -10,7 +10,7 @@
                 class="moblie-form"
                 ref="httpsForm"
                 label-position="right"
-                label-width="190px"
+                label-width="150px"
                 :model="form"
                 :rules="rules"
             >
@@ -27,13 +27,7 @@
                         <el-text type="warning" class="!ml-2">{{ $t('website.ipWebsiteWarn') }}</el-text>
 
                         <el-divider content-position="left">{{ $t('website.SSLConfig') }}</el-divider>
-                        <HttpsConfig
-                            v-model="form"
-                            :website-ssl="websiteSSL"
-                            show-redirect-port
-                            :website-domains="websiteDomains"
-                            @ssl-change="handleSSLChange"
-                        />
+                        <HttpsConfig v-model="form" :website-ssl="websiteSSL" @ssl-change="handleSSLChange" />
                         <el-form-item>
                             <el-button v-permission type="primary" @click="submit(httpsForm)">
                                 {{ $t('commons.button.save') }}
@@ -49,7 +43,7 @@
 import HttpsConfig from '@/views/website/website/components/https/index.vue';
 
 import { Website } from '@/api/interface/website';
-import { getHTTPSConfig, updateHTTPSConfig, listDomains } from '@/api/modules/website';
+import { getHTTPSConfig, updateHTTPSConfig } from '@/api/modules/website';
 import { ElMessageBox, FormInstance } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
 import i18n from '@/lang';
@@ -78,10 +72,6 @@ let form = reactive({
     privateKeyPath: '',
     certificatePath: '',
     httpConfig: 'HTTPToHTTPS',
-    globalRedirectPort: 443,
-    siteRedirectPort: null as number | null,
-    redirectPortManaged: false,
-    httpsRedirectPort: null as number | null,
     hsts: true,
     hstsIncludeSubDomains: false,
     algorithm:
@@ -92,7 +82,6 @@ let form = reactive({
 });
 const loading = ref(false);
 const websiteSSL = ref();
-const websiteDomains = ref<string[]>([]);
 const rules = ref({
     type: [Rules.requiredSelect],
     privateKey: [Rules.requiredInput],
@@ -112,9 +101,6 @@ const handleSSLChange = (ssl: Website.SSL) => {
 };
 
 const get = () => {
-    listDomains(id.value).then((res) => {
-        websiteDomains.value = (res.data || []).map((item) => item.domain);
-    });
     getHTTPSConfig(id.value).then((res) => {
         if (res.data) {
             form.type = 'existed';
@@ -124,10 +110,6 @@ const get = () => {
             if (data.httpConfig != '') {
                 form.httpConfig = data.httpConfig;
             }
-            form.globalRedirectPort = data.globalRedirectPort;
-            form.siteRedirectPort = data.siteRedirectPort ?? null;
-            form.redirectPortManaged = data.redirectPortManaged;
-            form.httpsRedirectPort = null;
             if (data.SSLProtocol && data.SSLProtocol.length > 0) {
                 form.SSLProtocol = data.SSLProtocol;
             }

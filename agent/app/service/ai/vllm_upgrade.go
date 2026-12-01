@@ -75,9 +75,7 @@ func isVllmUpgradeCandidate(currentVersion, targetVersion, currentImage string) 
 	if !isVllmUpgradeVersionAllowed(currentVersion, targetVersion, currentImage) {
 		return false
 	}
-	currentNumber, _, _ := strings.Cut(trimVllmVersionFamily(currentVersion), "-")
-	targetNumber, _, _ := strings.Cut(trimVllmVersionFamily(targetVersion), "-")
-	if common.CompareVersion(targetNumber, currentNumber) {
+	if common.CompareVersion(trimVllmVersionFamily(targetVersion), trimVllmVersionFamily(currentVersion)) {
 		return true
 	}
 	return !hasVllmVersionFamilyPrefix(currentVersion) &&

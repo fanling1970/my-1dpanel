@@ -79,6 +79,7 @@ export namespace Login {
         panelCache: string;
         panelName: string;
         theme: string;
+        panelTheme?: string;
         isOffline: boolean;
         isEnterprise: boolean;
         isMasterProductPro: boolean;

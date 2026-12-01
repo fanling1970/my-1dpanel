@@ -7,6 +7,7 @@ import i18n, { setActiveLocale } from '@/lang';
 import { isMasterOnlyPermissionCode, setMasterOnlyPermissionCodes, toManageCode } from '@/utils/permission-codes';
 import { clearPageStateCache } from '@/utils/page-state-cache';
 import { defaultPanelCache } from '@/utils/panel-cache';
+import { defaultPanelTheme, isSolidDarkBase } from '@/utils/panel-theme-default';
 
 const CN_DOCS_URL = 'https://docs.fit2cloud.com/1panel';
 const INTL_DOCS_URL = 'https://1panel.pro/docs/v2';
@@ -17,7 +18,7 @@ const GlobalStore = defineStore('GlobalState', {
         device: DeviceType.Desktop,
         themeConfig: {
             panelName: '',
-            primary: '#1677ff',
+            primary: '#005eeb',
             theme: 'auto',
             footer: true,
             themeColor: '',
@@ -35,6 +36,7 @@ const GlobalStore = defineStore('GlobalState', {
         openMenuTabs: false,
         menuAccordion: false,
         panelCache: { ...defaultPanelCache },
+        panelTheme: { ...defaultPanelTheme },
         cacheUserID: '',
         watermark: null,
         watermarkShow: false,
@@ -80,6 +82,10 @@ const GlobalStore = defineStore('GlobalState', {
     getters: {
         isDarkTheme: (state) =>
             state.themeConfig.theme === 'dark' ||
+            (state.themeConfig.theme === 'custom' &&
+                state.panelTheme.customColorMode !== 'light' &&
+                (state.panelTheme.customColorMode !== 'solid' ||
+                    isSolidDarkBase(state.panelTheme.customColor))) ||
             (state.themeConfig.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches),
         isDarkGoldTheme: (state) => state.themeConfig.primary === '#F0BE96' && state.isProductPro,
         isNodeAdmin: (state) =>

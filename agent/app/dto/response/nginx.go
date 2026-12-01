@@ -109,7 +109,6 @@ type NginxBuildConfig struct {
 }
 
 type NginxConfigRes struct {
-	Https                   bool `json:"https"`
-	SSLRejectHandshake      bool `json:"sslRejectHandshake"`
-	HTTPSRedirectCustomPort bool `json:"httpsRedirectCustomPort"`
+	Https              bool `json:"https"`
+	SSLRejectHandshake bool `json:"sslRejectHandshake"`
 }

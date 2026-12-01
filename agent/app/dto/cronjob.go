@@ -75,6 +75,10 @@ type CronjobOperate struct {
 	SourceDir      string       `json:"sourceDir"`
 	SnapshotRule   SnapshotRule `json:"snapshotRule"`
 
+	ContainerTargetType string `json:"containerTargetType"`
+	ContainerTargetName string `json:"containerTargetName"`
+	ContainerOperation  string `json:"containerOperation"`
+
 	SourceAccountIDs  string `json:"sourceAccountIDs"`
 	DownloadAccountID uint   `json:"downloadAccountID"`
 	RetainCopies      int    `json:"retainCopies" validate:"number,min=1"`
@@ -149,6 +153,10 @@ type CronjobInfo struct {
 	IgnoreErr      bool         `json:"ignoreErr"`
 	SnapshotRule   SnapshotRule `json:"snapshotRule"`
 
+	ContainerTargetType string `json:"containerTargetType"`
+	ContainerTargetName string `json:"containerTargetName"`
+	ContainerOperation  string `json:"containerOperation"`
+
 	SourceAccounts    []string `json:"sourceAccounts"`
 	DownloadAccount   string   `json:"downloadAccount"`
 	SourceAccountIDs  string   `json:"sourceAccountIDs"`
@@ -156,6 +164,7 @@ type CronjobInfo struct {
 
 	LastRecordStatus string `json:"lastRecordStatus"`
 	LastRecordTime   string `json:"lastRecordTime"`
+	NextTime         string `json:"nextTime"`
 	Status           string `json:"status"`
 	Secret           string `json:"secret"`
 	Args             string `json:"args"`
@@ -183,14 +192,11 @@ type CronjobTrans struct {
 	URL           string       `json:"url"`
 	URLItems      []CronjobURL `json:"urlItems"`
 
-	ScriptName              string                `json:"scriptName"`
-	Apps                    []TransHelper         `json:"apps"`
-	Websites                []string              `json:"websites"`
-	WebsiteSelectionVersion int                   `json:"websiteSelectionVersion,omitempty"`
-	AllWebsites             bool                  `json:"allWebsites,omitempty"`
-	WebsiteGroups           []CronjobWebsiteGroup `json:"websiteGroups,omitempty"`
-	DBType                  string                `json:"dbType"`
-	DBNames                 []TransHelper         `json:"dbName"`
+	ScriptName string        `json:"scriptName"`
+	Apps       []TransHelper `json:"apps"`
+	Websites   []string      `json:"websites"`
+	DBType     string        `json:"dbType"`
+	DBNames    []TransHelper `json:"dbName"`
 
 	ExclusionRules string `json:"exclusionRules"`
 
@@ -246,10 +252,4 @@ type Record struct {
 	TargetPath string `json:"targetPath"`
 	Interval   int    `json:"interval"`
 	File       string `json:"file"`
-}
-
-// CronjobWebsiteGroup keeps a portable group name and a fallback snapshot.
-type CronjobWebsiteGroup struct {
-	Name     string   `json:"name"`
-	Websites []string `json:"websites"`
 }

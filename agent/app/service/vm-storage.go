@@ -343,12 +343,8 @@ func loadVMResourceRefs(resourceType string) map[string][]dto.VMResourceRef {
 				refs[record.Network] = append(refs[record.Network], ref)
 			}
 		case "storagePool":
-			seen := map[string]bool{}
-			for _, pool := range append([]string{record.StoragePool}, record.DataStoragePools...) {
-				if pool != "" && !seen[pool] {
-					refs[pool] = append(refs[pool], ref)
-					seen[pool] = true
-				}
+			if record.StoragePool != "" {
+				refs[record.StoragePool] = append(refs[record.StoragePool], ref)
 			}
 		}
 	}

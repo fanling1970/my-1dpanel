@@ -6,8 +6,9 @@
         :before-close="beforeClose"
         append-to-body
         :size="isFull ? '100%' : size"
-        :close-on-press-escape="autoClose"
-        :close-on-click-modal="autoClose"
+        :direction="drawerDirection"
+        :close-on-press-escape="closeOnPressEscape"
+        :close-on-click-modal="closeOnClickModal"
     >
         <template #header>
             <el-page-header @back="handleBack">
@@ -60,6 +61,7 @@ import { computed, useSlots, ref } from 'vue';
 defineOptions({ name: 'DrawerPro' });
 import i18n from '@/lang';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { getPanelTheme, useDoubleClickModalClose } from '@/utils/panel-theme';
 const { isFullScreen } = useGlobalStore();
 
 const isFull = ref(false);
@@ -74,6 +76,10 @@ const props = defineProps({
     size: {
         type: String,
         default: 'normal',
+    },
+    position: {
+        type: String,
+        default: '',
     },
     modelValue: {
         type: Boolean,
@@ -123,6 +129,31 @@ const localOpenPage = computed({
         emit('update:modelValue', value);
     },
 });
+
+const drawerDirection = computed(() => {
+    const position = props.position || getPanelTheme().drawerPosition;
+    switch (position) {
+        case 'left':
+            return 'ltr';
+        case 'top':
+            return 'ttb';
+        case 'bottom':
+            return 'btt';
+        default:
+            return 'rtl';
+    }
+});
+
+const closeOnPressEscape = computed(() => props.autoClose && getPanelTheme().escClose);
+const closeOnClickModal = computed(() => props.autoClose && getPanelTheme().closeLayer === 'single');
+
+useDoubleClickModalClose(
+    () => props.modelValue,
+    () => {
+        if (!props.autoClose) return;
+        localOpenPage.value = false;
+    },
+);
 
 const handleBack = () => {
     if (props.confirmBeforeClose) {

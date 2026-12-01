@@ -11,7 +11,8 @@ type ComposeTemplate struct {
 type Compose struct {
 	BaseModel
 
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	IsPinned bool   `json:"isPinned"`
+	Name        string `json:"name"`
+	Path        string `json:"path"`
+	Description string `json:"description"`
+	IsPinned    bool   `json:"isPinned"`
 }

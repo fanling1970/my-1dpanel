@@ -1,6 +1,17 @@
 <template>
     <div class="flex items-center justify-center min-h-screen relative bg-gray-100">
-        <div class="absolute inset-0 bg-cover bg-center bg-no-repeat" :style="backgroundStyle"></div>
+        <div class="absolute inset-0 bg-cover bg-center bg-no-repeat overflow-hidden" :style="hasCustomBg ? {} : backgroundStyle">
+            <video
+                v-if="hasCustomBg && loginBgVideo"
+                :src="loginBgVideo"
+                class="login-bg-media"
+                autoplay
+                loop
+                muted
+                playsinline
+            />
+            <img v-else-if="hasCustomBg && loginBgImage" :src="loginBgImage" class="login-bg-media" alt="" />
+        </div>
         <div
             v-if="externalLoginPending"
             v-loading="true"
@@ -14,54 +25,24 @@
             id="login-container"
         >
             <div class="grid items-stretch w-full" :style="loginGridStyle">
-                <div
-                    v-if="showLogo"
-                    class="relative flex justify-center overflow-hidden"
-                    :style="{ height: containerHeight }"
-                    :aria-busy="imageStatus === 'loading'"
-                >
-                    <Transition name="login-image-placeholder">
-                        <div
-                            v-if="imageStatus !== 'loaded'"
-                            class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-8 text-center"
-                            role="status"
-                        >
-                            <el-icon
-                                class="login-image-loading"
-                                :class="{ 'is-loading': imageStatus === 'loading' }"
-                                :size="18"
-                                color="var(--el-text-color-placeholder)"
-                                aria-hidden="true"
-                            >
-                                <Loading v-if="imageStatus === 'loading'" />
-                                <Picture v-else />
-                            </el-icon>
-                            <template v-if="imageStatus === 'error'">
-                                <span class="text-sm text-[var(--el-text-color-secondary)]">
-                                    {{ $t('commons.login.imageLoadError') }}
-                                </span>
-                                <span class="text-xs text-[var(--el-text-color-placeholder)] max-w-80">
-                                    {{ $t('commons.login.imageLoadErrorHint') }}
-                                </span>
-                            </template>
-                        </div>
-                    </Transition>
+                <div v-if="showLogo" class="flex justify-center" :style="{ height: containerHeight }">
                     <img
-                        v-if="loginImageSrc"
-                        :src="loginImageSrc"
-                        :style="{ opacity: imageStatus === 'loaded' ? 1 : 0 }"
-                        class="login-image relative max-w-full max-h-full object-cover bg-cover bg-center"
-                        alt="1panel"
+                        v-show="loginLogoUrl ? true : imgLoaded"
+                        :src="loginLogoUrl || loadImage('loginImage')"
+                        :class="
+                            loginLogoUrl
+                                ? 'max-w-full max-h-full object-contain'
+                                : 'max-w-full max-h-full object-cover bg-cover bg-center'
+                        "
+                        :alt="loginLogoUrl ? 'logo' : '1panel'"
                         @load="onImgLoad"
-                        @error="imageStatus = 'error'"
+                        @error="onImgError"
                     />
                 </div>
                 <div :class="loginFormClass">
-                    <LoginForm
-                        ref="loginRef"
-                        @external-login-ready="externalLoginPending = false"
-                        @theme-ready="loadImages"
-                    ></LoginForm>
+                    <div class="login-form-wrap">
+                        <LoginForm ref="loginRef" @external-login-ready="externalLoginPending = false"></LoginForm>
+                    </div>
                 </div>
             </div>
         </div>
@@ -70,25 +51,36 @@
 
 <script setup lang="ts">
 import LoginForm from './components/login-form.vue';
-import { ref, onMounted } from 'vue';
-import { Loading, Picture } from '@element-plus/icons-vue';
+import { ref, onMounted, computed } from 'vue';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { preloadImage } from '@/utils/browser';
 import { hasExternalLoginTicket } from '@/utils/external-login';
+import { resolveAssetUrl } from '@/utils/panel-theme';
 defineOptions({ name: 'Login' });
-const { entrance, isEnterprise, themeConfig } = useGlobalStore();
+const { entrance, isEnterprise, themeConfig, globalStore } = useGlobalStore();
+const customLogin = computed(() => globalStore.panelTheme?.custom);
+const loginBgVideo = computed(() =>
+    resolveAssetUrl(customLogin.value?.loginBgVideo || '', customLogin.value?.loginBgVideoUrl || ''),
+);
+const loginBgImage = computed(() =>
+    resolveAssetUrl(customLogin.value?.loginBgImage || '', customLogin.value?.loginBgImageUrl || ''),
+);
+const loginLogoUrl = computed(() => resolveAssetUrl(customLogin.value?.loginLogo || '', ''));
+const hasCustomBg = computed(() => Boolean(loginBgVideo.value || loginBgImage.value));
 const backgroundOpacity = ref(1);
 const defaultLoginImage = new URL('@/assets/images/1panel-login.jpg', import.meta.url).href;
 const defaultEnterpriseLoginImage = new URL('@/assets/images/1panel-login-enterprise.png', import.meta.url).href;
 const defaultLoginBgImage = new URL('@/assets/images/1panel-login-bg.jpg', import.meta.url).href;
-const loginImageSrc = ref('');
+const loadedLoginImage = ref<string | null>(null);
+const loadedBackgroundImage = ref<string | null>(null);
 const backgroundStyle = ref<{ backgroundImage?: string; backgroundColor?: string }>({});
-const imageStatus = ref<'loading' | 'loaded' | 'error'>('loading');
+const imgLoaded = ref(false);
 const currentDefaultLoginImage = computed(() => (isEnterprise.value ? defaultEnterpriseLoginImage : defaultLoginImage));
 
 const externalLoginPending = ref(hasExternalLoginTicket());
 
 function onImgLoad() {
-    imageStatus.value = 'loaded';
+    imgLoaded.value = true;
 }
 const mySafetyCode = defineProps({
     code: {
@@ -104,39 +96,70 @@ const getStatus = async () => {
     }
 };
 
-const loadImages = () => {
+const loadImage = (name: string) => {
     const { loginImage, loginBackground, loginBgType } = themeConfig.value;
-    imageStatus.value = 'loading';
-    loginImageSrc.value =
-        loginImage === 'loginImage'
-            ? `/api/v2/images/loginImage?t=${Date.now()}`
-            : loginImage || currentDefaultLoginImage.value;
-    if (loginBgType === 'color') {
-        backgroundStyle.value = {
-            backgroundColor: loginBackground,
-        };
-        return;
+    if (name === 'loginImage') {
+        if (loginImage === 'loginImage') {
+            return loadedLoginImage.value || currentDefaultLoginImage.value;
+        }
+        if (loginImage) {
+            return loginImage;
+        }
+        return currentDefaultLoginImage.value;
     }
-    let url = defaultLoginBgImage;
-    if (loginBgType === 'image' && loginBackground) {
-        url =
-            loginBackground === 'loginBackground' ? `/api/v2/images/loginBackground?t=${Date.now()}` : loginBackground;
+    if (name === 'loginBackground') {
+        if (loginBgType === 'image') {
+            if (loginBackground === 'loginBackground') {
+                return loadedBackgroundImage.value || defaultLoginBgImage;
+            }
+            if (loginBackground) {
+                return loginBackground;
+            }
+            return defaultLoginBgImage;
+        }
+        if (loginBgType === 'color') {
+            return loginBackground;
+        }
+        return defaultLoginBgImage;
     }
-    const img = new Image();
-    img.onload = () => {
-        backgroundStyle.value = {
-            backgroundImage: `url(${url})`,
-        };
-    };
-    img.onerror = () => {
-        backgroundStyle.value = {
-            backgroundImage: `url(${defaultLoginBgImage})`,
-        };
-    };
-    img.src = url;
+    return '';
 };
 
-onMounted(getStatus);
+const onImgError = (event: any) => {
+    event.target.src = currentDefaultLoginImage.value;
+    imgLoaded.value = true;
+};
+
+onMounted(async () => {
+    await getStatus();
+    const loginImageUrl = `/api/v2/images/loginImage?t=${Date.now()}`;
+    const backgroundImageUrl = `/api/v2/images/loginBackground?t=${Date.now()}`;
+    if (themeConfig.value.loginImage === 'loginImage') {
+        loadedLoginImage.value = await preloadImage(loginImageUrl);
+    }
+    if (themeConfig.value.loginBgType === 'image' && themeConfig.value.loginBackground === 'loginBackground') {
+        loadedBackgroundImage.value = await preloadImage(backgroundImageUrl);
+    }
+    if (themeConfig.value.loginBgType === 'color') {
+        backgroundStyle.value = {
+            backgroundColor: themeConfig.value.loginBackground,
+        };
+    } else {
+        const img = new Image();
+        const url = loadImage('loginBackground');
+        img.onload = () => {
+            backgroundStyle.value = {
+                backgroundImage: `url(${url})`,
+            };
+        };
+        img.onerror = () => {
+            backgroundStyle.value = {
+                backgroundImage: `url(${defaultLoginBgImage})`,
+            };
+        };
+        img.src = url;
+    }
+});
 
 const FIXED_WIDTH = 1000;
 const FIXED_HEIGHT = 415;
@@ -169,30 +192,17 @@ const loginFormClass = computed(() => {
 </script>
 
 <style scoped lang="scss">
-.login-image {
-    transition: opacity 200ms ease;
+.login-bg-media {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
-
-.login-image-loading {
-    opacity: 0.5;
-}
-
-.login-image-placeholder-leave-active {
-    transition: opacity 200ms ease;
-}
-
-.login-image-placeholder-leave-to {
-    opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .login-image,
-    .login-image-placeholder-leave-active {
-        transition: none;
-    }
-
-    .login-image-loading {
-        animation: none;
-    }
+.login-form-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
 }
 </style>

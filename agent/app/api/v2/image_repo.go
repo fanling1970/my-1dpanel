@@ -140,3 +140,20 @@ func (b *BaseApi) UpdateRepo(c *gin.Context) {
 	}
 	helper.Success(c)
 }
+
+// @Tags Container Image-repo
+// @Summary Test image repo accelerator latency
+// @Accept json
+// @Param request body dto.ImageRepoSpeedTest true "request"
+// @Produce json
+// @Success 200 {array} dto.ImageRepoSpeed
+// @Security ApiKeyAuth
+// @Security Timestamp
+// @Router /containers/repo/speed [post]
+func (b *BaseApi) TestRepoDelay(c *gin.Context) {
+	var req dto.ImageRepoSpeedTest
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+	helper.SuccessWithData(c, imageRepoService.SpeedTest(req.Urls))
+}

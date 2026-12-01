@@ -6,6 +6,61 @@ import (
 
 const DefaultPanelCache = `{"tabs":true,"pagination":true,"refresh":true,"search":false,"duration":"24h"}`
 
+const DefaultPanelTheme = `{"skin":"auto","customColor":"#3d8eff","customColorMode":"dark","textLayout":"default","menuDefault":"expand","fontSize":"standard","tablePageSize":20,"overlayStyle":"default","closeLayer":"single","escClose":true,"openMode":"drawer","drawerPosition":"right","custom":{"colorEnabled":false,"styleEnabled":false,"brandColor":"#00000000","mainBgColor":"#00000000","popupBgColor":"#00000000","textColor":"#00000000","linkColor":"#00000000","borderColor":"#00000000","wireframe":false,"radius":6,"title":"","logo":"","bgImage":"","bgVideo":"","bgImageUrl":"","bgVideoUrl":"","footerLinks":[],"copyright":"","description":"","logoCollapsed":"","favicon":"","loginLogo":"","loginBgImage":"","loginBgVideo":"","loginBgImageUrl":"","loginBgVideoUrl":""}}`
+
+type PanelThemeSettings struct {
+	Skin            string `json:"skin"`
+	CustomColor     string `json:"customColor"`
+	CustomColorMode string `json:"customColorMode"`
+	TextLayout      string `json:"textLayout"`
+	MenuDefault     string `json:"menuDefault"`
+	FontSize        string `json:"fontSize"`
+	TablePageSize   int    `json:"tablePageSize"`
+	OverlayStyle    string `json:"overlayStyle"`
+	CloseLayer      string `json:"closeLayer"`
+	EscClose        bool   `json:"escClose"`
+	OpenMode        string `json:"openMode"`
+	DrawerPosition  string `json:"drawerPosition"`
+
+	Custom PanelCustomThemeSettings `json:"custom"`
+}
+
+type PanelFooterLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+type PanelCustomThemeSettings struct {
+	ColorEnabled bool   `json:"colorEnabled"`
+	StyleEnabled bool   `json:"styleEnabled"`
+	BrandColor   string `json:"brandColor"`
+	MainBgColor  string `json:"mainBgColor"`
+	PopupBgColor string `json:"popupBgColor"`
+	TextColor    string `json:"textColor"`
+	LinkColor    string `json:"linkColor"`
+	BorderColor  string `json:"borderColor"`
+	Wireframe    bool   `json:"wireframe"`
+	Radius       int    `json:"radius"`
+
+	Description   string            `json:"description"`
+	Title         string            `json:"title"`
+	Logo          string            `json:"logo"`
+	LogoCollapsed string            `json:"logoCollapsed"`
+	Favicon       string            `json:"favicon"`
+	BgImage       string            `json:"bgImage"`
+	BgVideo       string            `json:"bgVideo"`
+	BgImageUrl    string            `json:"bgImageUrl"`
+	BgVideoUrl    string            `json:"bgVideoUrl"`
+	FooterLinks   []PanelFooterLink `json:"footerLinks"`
+	Copyright     string            `json:"copyright"`
+
+	LoginLogo       string `json:"loginLogo"`
+	LoginBgImage    string `json:"loginBgImage"`
+	LoginBgVideo    string `json:"loginBgVideo"`
+	LoginBgImageUrl string `json:"loginBgImageUrl"`
+	LoginBgVideoUrl string `json:"loginBgVideoUrl"`
+}
+
 type PanelCache struct {
 	Tabs       *bool  `json:"tabs"`
 	Pagination *bool  `json:"pagination"`
@@ -29,6 +84,7 @@ type SettingInfo struct {
 	MenuTabs       string `json:"menuTabs"`
 	MenuAccordion  string `json:"menuAccordion"`
 	PanelCache     string `json:"panelCache"`
+	PanelTheme     string `json:"panelTheme"`
 	Language       string `json:"language"`
 	DocSource      string `json:"docSource"`
 
@@ -74,6 +130,7 @@ type SettingBaseInfo struct {
 	MenuTabs      string `json:"menuTabs"`
 	MenuAccordion string `json:"menuAccordion"`
 	PanelCache    string `json:"panelCache"`
+	PanelTheme    string `json:"panelTheme"`
 	Language      string `json:"language"`
 	HideMenu      string `json:"hideMenu"`
 	DocSource     string `json:"docSource"`
@@ -306,6 +363,7 @@ type LoginSetting struct {
 	Theme              string `json:"theme"`
 	NeedCaptcha        bool   `json:"needCaptcha"`
 	PasskeySetting     bool   `json:"passkeySetting"`
+	PanelTheme         string `json:"panelTheme"`
 }
 
 type PasskeyRegisterRequest struct {

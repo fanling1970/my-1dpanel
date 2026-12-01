@@ -117,6 +117,7 @@ const onOpenDialog = async (
     rowData: Partial<Container.RepoInfo> = {
         auth: true,
         protocol: 'http',
+        accelerateUrl: '',
     },
 ) => {
     let params = {
@@ -188,7 +189,7 @@ const buttons = [
         label: i18n.global.t('commons.button.edit'),
         permission: true,
         disabled: (row: Container.RepoInfo) => {
-            return row.id === 1;
+            return false;
         },
         click: (row: Container.RepoInfo) => {
             onOpenDialog('edit', row);

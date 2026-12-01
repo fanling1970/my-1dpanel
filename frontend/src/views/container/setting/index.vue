@@ -222,11 +222,7 @@
                 <el-input class="mt-2.5" v-model="submitInput"></el-input>
             </div>
             <template #footer>
-                <DeleteConfirmFooter
-                    v-model="submitInput"
-                    :confirmation-text="$t('database.restartNow')"
-                    :disabled="false"
-                >
+                <span class="dialog-footer">
                     <el-button
                         @click="
                             open = false;
@@ -243,7 +239,7 @@
                     >
                         {{ $t('commons.button.confirm') }}
                     </el-button>
-                </DeleteConfirmFooter>
+                </span>
             </template>
         </DialogPro>
 
@@ -264,7 +260,6 @@
 </template>
 
 <script lang="ts" setup>
-import DeleteConfirmFooter from '@/components/delete-confirm-footer/index.vue';
 import { ElMessageBox, FormInstance } from 'element-plus';
 import { onMounted, reactive, ref } from 'vue';
 import CodemirrorPro from '@/components/codemirror-pro/index.vue';

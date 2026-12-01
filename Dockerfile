@@ -1,72 +1,101 @@
-# syntax=docker/dockerfile:1.7
-#
-# Multi-arch build for 1Panel (my-1dpanel personal build).
-# Frontend + Go cross-compile run natively on BUILDPLATFORM (fast, no qemu);
-# only the final runtime stage executes under the target arch (qemu).
+# Minimal multi-stage image build for 1Panel (core + agent).
+# Upstream 1Panel does not ship a Dockerfile, so this follows the upstream
+# Makefile steps: frontend `npm run build:pro`, then `go build` for core and
+# agent, including the embedded VM helper binaries.
 
-########################################
-# Stage 1: build frontend (native arch)
-########################################
-FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS web
+
 WORKDIR /src
-RUN npm config set registry https://registry.npmmirror.com \
- && npm config set fetch-retries 3
 COPY frontend/package.json frontend/package-lock.json ./frontend/
-RUN --mount=type=cache,target=/root/.npm \
-    cd frontend && npm install --no-audit --no-fund
-COPY frontend ./frontend
+RUN cd frontend && npm ci --include=optional --no-audit --no-fund
+COPY frontend/ ./frontend/
+# vite outDir is ../core/cmd/server/web (relative to /src/frontend)
 RUN cd frontend && npm run build:pro
-# outputs land in /src/core/cmd/server/web (vite outDir: ../core/cmd/server/web)
 
-########################################
-# Stage 2: build core + agent binaries (native arch, cross-compile -> target)
-########################################
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
-RUN apk add --no-cache bash curl git
-WORKDIR /src
-COPY . .
-# overwrite web assets with the freshly built frontend output
-COPY --from=frontend /src/core/cmd/server/web /src/core/cmd/server/web
-# download KVM helper binaries that get //go:embed'd into the agent
-RUN bash agent/utils/vm/helper/prepare.sh
+FROM --platform=$BUILDPLATFORM golang:1.27.3-bookworm AS build
+
+ARG TARGETOS
 ARG TARGETARCH
-ENV CGO_ENABLED=0 \
-    GOOS=linux \
-    GOARCH=$TARGETARCH \
-    GOPROXY=https://goproxy.cn,direct \
-    GOTOOLCHAIN=auto
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    cd core && go build -trimpath -ldflags '-s -w' -o /out/1panel ./cmd/server
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    cd agent && go build -trimpath -ldflags '-s -w' -o /out/1panel-agent ./cmd/server
 
-########################################
-# Stage 3: runtime (target arch)
-########################################
-FROM --platform=$TARGETPLATFORM alpine:3.20
-RUN apk add --no-cache \
-        bash ca-certificates tzdata curl tar gzip unzip \
-        docker-cli docker-cli-compose shadow \
-        openssh-keygen \
- && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
- && echo "Asia/Shanghai" > /etc/timezone
-COPY --from=builder /out/1panel /usr/local/bin/1panel
-COPY --from=builder /out/1panel-agent /usr/local/bin/1panel-agent
-RUN ln -sf /usr/local/bin/1panel /usr/local/bin/1panel-core
-COPY docker/1pctl /usr/local/bin/1pctl
-COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /usr/local/bin/1panel /usr/local/bin/1panel-agent /usr/local/bin/1pctl /entrypoint.sh \
- && mkdir -p /opt/1panel /etc/1panel /var/log
-ENV PANEL_BASE_DIR=/opt \
-    PANEL_PORT=9999 \
-    PANEL_USERNAME=admin \
-    PANEL_PASSWORD=admin123 \
-    PANEL_ENTRANCE=entrance \
-    PANEL_LANGUAGE=zh \
-    PANEL_EDITION=cn \
-    PANEL_VERSION=v2.0.0
+WORKDIR /src
+COPY core/go.mod core/go.sum ./core/
+COPY agent/go.mod agent/go.sum ./agent/
+RUN cd core && go mod download && cd ../agent && go mod download
+
+COPY . .
+COPY --from=web /src/core/cmd/server/web/assets ./core/cmd/server/web/assets
+COPY --from=web /src/core/cmd/server/web/index.html ./core/cmd/server/web/index.html
+
+# Embedded KVM helper binaries required by agent/utils/vm/helper.
+# Normalize CRLF so the script also works when the build context comes from a
+# Windows checkout.
+RUN sed -i 's/\r$//' agent/utils/vm/helper/prepare.sh \
+    && bash agent/utils/vm/helper/prepare.sh
+
+RUN cd core && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags '-s -w' -o /out/1panel-core ./cmd/server
+RUN cd agent && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags '-s -w' -o /out/1panel-agent ./cmd/server
+
+FROM debian:bookworm-slim
+
+# docker CLI + compose plugin are required by the agent:
+# - agent/app/service/docker.go uses cmd.Which("docker") before pinging the
+#   daemon, so the container page reports Docker as missing without it.
+# - agent/utils/common/common.go probes `docker compose version` and every
+#   compose operation runs through that CLI.
+ARG TARGETARCH
+ARG DOCKER_CLI_VERSION=27.5.1
+ARG DOCKER_COMPOSE_VERSION=v2.36.1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl util-linux \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+        amd64) cli_arch=x86_64 ;; \
+        arm64) cli_arch=aarch64 ;; \
+        *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/docker.tgz \
+        "https://download.docker.com/linux/static/stable/${cli_arch}/docker-${DOCKER_CLI_VERSION}.tgz"; \
+    tar -xzf /tmp/docker.tgz -C /tmp; \
+    install -m 0755 /tmp/docker/docker /usr/local/bin/docker; \
+    rm -rf /tmp/docker /tmp/docker.tgz; \
+    mkdir -p /usr/local/lib/docker/cli-plugins; \
+    curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+        "https://github.com/docker/compose/releases/download/${DOCKER_COMPOSE_VERSION}/docker-compose-linux-${cli_arch}"; \
+    chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose; \
+    docker --version; \
+    docker compose version
+
+COPY --from=build /out/1panel-core /usr/local/bin/1panel-core
+COPY --from=build /out/1panel-agent /usr/local/bin/1panel-agent
+
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+# 1pctl is both the config file read by core/agent (BASE_DIR, ORIGINAL_VERSION,
+# ...) and the CLI used inside the container, so it stays a real shell script.
+COPY docker/1pctl.sh /usr/local/bin/1pctl
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl
+
+RUN mkdir -p /opt/1panel/conf /opt/1panel/db /opt/1panel/log /opt/1panel/tmp \
+    /opt/1panel/apps /opt/1panel/resource /opt/1panel/runtime \
+    /opt/1panel/firewall /opt/1panel/docker/compose /opt/1panel/mcp \
+    /etc/1panel /hostfs
+# The core looks for this config file to run in "dev" mode; it is the same
+# file upstream embeds into the binary. Keep a template outside of /opt/1panel
+# so the entrypoint can restore it when the data directory is a bind mount
+# (bind mounts start empty and hide the image content).
+COPY --from=build /src/core/cmd/server/conf/app.yaml /opt/1panel/conf/app.yaml
+RUN mkdir -p /usr/local/share/1panel
+COPY --from=build /src/core/cmd/server/conf/app.yaml /usr/local/share/1panel/app.yaml
+
 EXPOSE 9999
 VOLUME ["/opt/1panel"]
-ENTRYPOINT ["/entrypoint.sh"]
+
+# Agent socket + core web port must both be up.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD ["bash", "-c", "test -S /etc/1panel/agent.sock && (echo > /dev/tcp/127.0.0.1/9999)"]
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

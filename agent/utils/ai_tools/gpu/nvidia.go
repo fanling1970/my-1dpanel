@@ -50,8 +50,7 @@ func (n nvidiaSMI) LoadInfo(ctx context.Context) (*Info, error) {
 }
 
 func UsesSystemMemory(productName string) bool {
-	productName = strings.TrimSpace(productName)
-	return strings.EqualFold(productName, "NVIDIA GB10") || strings.EqualFold(productName, "NVIDIA Thor")
+	return strings.EqualFold(strings.TrimSpace(productName), "NVIDIA GB10")
 }
 
 func parseNvidiaSMI(buf []byte) (*Info, error) {

@@ -230,6 +230,31 @@ export namespace Container {
         size: string;
         isUsed: boolean;
     }
+    export interface ImageInspectReq {
+        name: string;
+    }
+    export interface ImageInspectHistory {
+        size: number;
+        time: string;
+        message: string;
+        layer: string;
+    }
+    export interface ImageInspectInfo {
+        id: string;
+        repoTags: Array<string>;
+        repoDigests: Array<string>;
+        size: number;
+        created: string;
+        architecture: string;
+        os: string;
+        cmd: Array<string>;
+        entrypoint: Array<string>;
+        exposedPorts: Array<string>;
+        volumes: Array<string>;
+        env: Array<string>;
+        labels: Record<string, string>;
+        history: Array<ImageInspectHistory>;
+    }
     export interface ImageBuild {
         taskID: string;
         from: string;
@@ -303,6 +328,7 @@ export namespace Container {
     export interface RepoCreate {
         name: string;
         downloadUrl: string;
+        accelerateUrl: string;
         protocol: string;
         username: string;
         password: string;
@@ -311,6 +337,7 @@ export namespace Container {
     export interface RepoUpdate {
         id: number;
         downloadUrl: string;
+        accelerateUrl: string;
         protocol: string;
         username: string;
         password: string;
@@ -321,6 +348,7 @@ export namespace Container {
         createdAt: Date;
         name: string;
         downloadUrl: string;
+        accelerateUrl: string;
         protocol: string;
         username: string;
         password: string;
@@ -331,9 +359,26 @@ export namespace Container {
         name: string;
         downloadUrl: string;
     }
+    export interface RepoSpeed {
+        url: string;
+        delay: number;
+        error: string;
+    }
+    export interface ContainerImageCheckUpdateResult {
+        containerID: string;
+        imageID: string;
+        imageName: string;
+        latestVersion: string;
+        targetImage: string;
+        hasUpdate: boolean;
+        checkedAt: string;
+        checkStatus: string;
+        checkError: string;
+    }
 
     export interface ComposeInfo {
         name: string;
+        description: string;
         createdAt: string;
         createdBy: string;
         containerCount: number;
@@ -352,17 +397,20 @@ export namespace Container {
         createTime: string;
         containerID: string;
         state: string;
+        ports: Array<string>;
     }
     export interface ComposeCreate {
         taskID: string;
         name: string;
         dirName: string;
+        description: string;
         from: string;
         file: string;
         path: string;
         template: number;
         env: string;
         forcePull: boolean;
+        onlySave?: boolean;
     }
     export interface ComposeOperation {
         name: string;
@@ -379,6 +427,7 @@ export namespace Container {
         env: string;
         forcePull: boolean;
         createdBy: string;
+        description: string;
     }
     export interface ComposePin {
         name: string;

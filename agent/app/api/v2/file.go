@@ -123,7 +123,7 @@ func (b *BaseApi) ListFiles(c *gin.Context) {
 	if err := helper.CheckBindAndValidate(&req, c); err != nil {
 		return
 	}
-	fileList, err := fileService.GetFileListWithContext(c.Request.Context(), req)
+	fileList, err := fileService.GetFileList(req)
 	if err != nil {
 		helper.InternalServer(c, err)
 		return
@@ -480,14 +480,6 @@ func (b *BaseApi) UploadFiles(c *gin.Context) {
 	}
 	uploadFiles := form.File["file"]
 	paths := form.Value["path"]
-	logValues := make(map[string]string)
-	if len(paths) > 0 {
-		logValues["path"] = paths[0]
-	}
-	if len(uploadFiles) > 0 {
-		logValues["file"] = uploadFiles[0].Filename
-	}
-	helper.SetOperationLogValues(c, logValues)
 
 	overwrite := true
 	if ow, ok := form.Value["overwrite"]; ok {
@@ -771,6 +763,10 @@ func (b *BaseApi) StopMoveFile(c *gin.Context) {
 // @Router /files/download [get]
 func (b *BaseApi) Download(c *gin.Context) {
 	filePath := c.Query("path")
+	if files.ShouldDenySensitiveFileRead(filePath) {
+		helper.InternalServer(c, buserr.New("ErrSensitiveFileRead"))
+		return
+	}
 	file, err := os.Open(filePath)
 	if err != nil {
 		helper.InternalServer(c, err)
@@ -804,6 +800,10 @@ func (b *BaseApi) DownloadChunkFiles(c *gin.Context) {
 	fileOp := files.NewFileOp()
 	if !fileOp.Stat(req.Path) {
 		helper.ErrorWithDetail(c, http.StatusInternalServerError, "ErrPathNotFound", nil)
+		return
+	}
+	if files.ShouldDenySensitiveFileRead(req.Path) {
+		helper.InternalServer(c, buserr.New("ErrSensitiveFileRead"))
 		return
 	}
 	filePath := req.Path
@@ -1789,7 +1789,7 @@ func (b *BaseApi) CreateFileShare(c *gin.Context) {
 	res, err := fileShareService.Create(req)
 	if err != nil {
 		if be, ok := err.(buserr.BusinessError); ok {
-			helper.ErrorWithDetail(c, http.StatusBadRequest, be.Msg, be)
+			helper.ErrorWithDetail(c, http.StatusInternalServerError, be.Msg, be.Err)
 			return
 		}
 		helper.InternalServer(c, err)
@@ -1868,6 +1868,10 @@ func (b *BaseApi) DownloadFileShare(c *gin.Context) {
 			return
 		}
 		helper.InternalServer(c, err)
+		return
+	}
+	if files.ShouldDenySensitiveFileRead(filePath) {
+		helper.InternalServer(c, buserr.New("ErrSensitiveFileRead"))
 		return
 	}
 	file, err := os.Open(filePath)

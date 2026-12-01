@@ -134,7 +134,7 @@
                         <el-checkbox v-model="loginForm.agreeLicense">
                             <template #default>
                                 <span class="agree-title">
-                                    {{ $t('commons.button.agree') }}
+                                    {{ $t('commons.login.agreePrefix') }}
                                     <a
                                         class="agree"
                                         href="https://www.fit2cloud.com/legal/licenses.html"
@@ -157,6 +157,9 @@
                                     ? $t('xpack.user.auth.ldap.loginTitle')
                                     : $t('commons.button.login')
                             }}
+                        </div>
+                        <div v-if="loginDescription" class="login-description">
+                            {{ loginDescription }}
                         </div>
                         <el-link
                             v-if="loginSource === 'ldap'"
@@ -317,7 +320,7 @@
                             <el-checkbox v-model="loginForm.agreeLicense">
                                 <template #default>
                                     <span class="agree-title">
-                                        {{ $t('commons.button.agree') }}
+                                        {{ $t('commons.login.agreePrefix') }}
                                         <a
                                             class="agree"
                                             href="https://www.fit2cloud.com/legal/licenses.html"
@@ -359,6 +362,7 @@
 
 <script setup lang="ts">
 import { applyPanelCacheSettings } from '@/utils/panel-cache';
+import { normalizePanelTheme, applyPanelFavicon } from '@/utils/panel-theme';
 import { ref, reactive, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import type { ElForm } from 'element-plus';
 import {
@@ -394,7 +398,6 @@ import { submitSAML2Navigation } from '@/utils/saml2';
 
 const emit = defineEmits<{
     (e: 'external-login-ready'): void;
-    (e: 'theme-ready'): void;
 }>();
 const i18n = useI18n();
 const {
@@ -435,6 +438,7 @@ const isDemo = ref(false);
 const loginSettingsLoading = ref(true);
 const isMasterProductPro = ref(false);
 const requireCommunityLicense = computed(() => !isIntl.value && !isEnterprise.value && !isMasterProductPro.value);
+const loginDescription = computed(() => globalStore.panelTheme?.custom?.description || '');
 const open = ref(false);
 const loginBtnLinkColor = ref<string | null>(null);
 let loginViewActive = true;
@@ -929,7 +933,10 @@ const getSetting = async () => {
             loginVerify();
         }
 
-        document.title = res.data.panelName;
+        const panelTheme = normalizePanelTheme(res.data.panelTheme);
+        globalStore.panelTheme = panelTheme;
+        applyPanelFavicon(panelTheme.custom.favicon);
+        document.title = panelTheme.custom.title || res.data.panelName;
         i18n.warnHtmlMessage = false;
         openMenuTabs.value = res.data.menuTabs === 'Enable';
         menuAccordion.value = res.data.menuAccordion === 'Enable';
@@ -997,20 +1004,16 @@ onMounted(async () => {
         emit('external-login-ready');
     }
     if (!loginViewActive || isLogin.value) return;
-    const themeReady = getXpackSettingForTheme()
-        .catch(() => {
-            // 即使获取失败也不影响登录，默认为之前的主题配置
-        })
-        .then(() => {
-            if (!loginViewActive) return;
-            emit('theme-ready');
-            applyLoginButtonTheme();
-        });
-    await Promise.all([
-        themeReady,
-        ...(!isLogin.value && !mfaShow.value ? [loadLDAPStatus(), loadOIDCStatus(), loadSAML2Status()] : []),
-    ]);
+    if (!isLogin.value && !mfaShow.value) {
+        await Promise.all([loadLDAPStatus(), loadOIDCStatus(), loadSAML2Status()]);
+    }
+    try {
+        await getXpackSettingForTheme();
+    } catch (error) {
+        // 即使获取失败也不影响登录，默认为之前的主题配置
+    }
     if (!loginViewActive) return;
+    applyLoginButtonTheme();
     if (!ignoreCaptcha.value) {
         loginVerify();
     }
@@ -1071,6 +1074,13 @@ onBeforeUnmount(() => {
         height: auto;
         margin-top: 6px;
         font-size: 13px;
+    }
+
+    .login-description {
+        margin-top: 6px;
+        color: var(--el-text-color-secondary);
+        font-size: 13px;
+        line-height: 1.5;
     }
 
     .external-login-divider {

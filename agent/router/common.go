@@ -26,6 +26,10 @@ func commonGroups() []CommonRouter {
 		&AIToolsRouter{},
 		&GroupRouter{},
 		&AlertRouter{},
+		&SiteMonitorRouter{},
+		&OpsReportRouter{},
+		&TamperRouter{},
+		&WafRouter{},
 		&RuntimeDiagnosticsRouter{},
 	}
 }

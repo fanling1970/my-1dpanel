@@ -223,7 +223,7 @@ const acceptParams = async (params: DialogProps): Promise<void> => {
             }
             break;
         case 'compose':
-            title.value = name.value || i18n.global.t('container.compose');
+            title.value = name.value || i18n.global.t('container.composeNav');
             if (name.value) {
                 baseDir.value = `${pathRes.data}/uploads/compose/${name.value}/`;
             } else {

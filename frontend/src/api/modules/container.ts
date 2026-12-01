@@ -59,6 +59,9 @@ export const loadContainerStatus = (currentNode?: string, containersOnly = false
 export const loadResourceLimit = () => {
     return http.get<Container.ResourceLimit>(`/containers/limit`);
 };
+export const inspectContainerImage = (name: string) => {
+    return http.post<Container.ImageInspectInfo>(`/containers/image/inspect`, { name: name });
+};
 export const createContainer = (params: Container.ContainerHelper) => {
     return http.post(`/containers`, params, TimeoutEnum.T_10M);
 };
@@ -121,9 +124,8 @@ export const inspect = (params: Container.ContainerInspect) => {
     return http.post<string>(`/containers/inspect`, params);
 };
 
-export const DownloadFile = (params: Container.ContainerLogInfo, node?: string) => {
-    return http.download<Blob>('/containers/download/log', params, {
-        headers: node ? { CurrentNode: node } : undefined,
+export const DownloadFile = (params: Container.ContainerLogInfo) => {
+    return http.download<BlobPart>('/containers/download/log', params, {
         responseType: 'blob',
         timeout: TimeoutEnum.T_5M,
     });
@@ -217,6 +219,19 @@ export const updateImageRepo = (params: Container.RepoUpdate) => {
 };
 export const deleteImageRepo = (id: number) => {
     return http.post(`/containers/repo/del`, { id: id }, TimeoutEnum.T_40S);
+};
+export const testImageRepoSpeed = (urls: string[]) => {
+    return http.post<Container.RepoSpeed[]>(`/containers/repo/speed`, { urls }, TimeoutEnum.T_40S);
+};
+export const checkContainerImageUpdate = (containerID: string) => {
+    return http.post<Container.ContainerImageCheckUpdateResult>(
+        '/containers/image-updates/check-one',
+        { containerID },
+        TimeoutEnum.T_60S,
+    );
+};
+export const ignoreContainerImageUpdate = (containerID: string) => {
+    return http.post('/containers/image-updates/ignore', { containerID });
 };
 
 // composeTemplate

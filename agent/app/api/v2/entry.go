@@ -80,10 +80,14 @@ var (
 	favoriteService   = service.NewIFavoriteService()
 	hostService       = service.NewIHostService()
 
-	websiteCAService = service.NewIWebsiteCAService()
-	taskService      = service.NewITaskService()
-	groupService     = service.NewIGroupService()
-	alertService     = service.NewIAlertService()
+	websiteCAService   = service.NewIWebsiteCAService()
+	taskService        = service.NewITaskService()
+	groupService       = service.NewIGroupService()
+	alertService       = service.NewIAlertService()
+	siteMonitorService = service.NewISiteMonitorService()
+	opsReportService   = service.NewIOpsReportService()
+	tamperService      = service.NewITamperService()
+	wafService         = service.NewIWafService()
 
 	diskService = service.NewIDiskService()
 )

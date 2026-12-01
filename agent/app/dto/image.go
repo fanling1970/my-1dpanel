@@ -64,3 +64,31 @@ type ImageSave struct {
 	Path    string `json:"path" validate:"required"`
 	Name    string `json:"name" validate:"required"`
 }
+
+type ImageInspectReq struct {
+	Name string `json:"name" validate:"required"`
+}
+
+type ImageInspectHistory struct {
+	Size    int64  `json:"size"`
+	Time    string `json:"time"`
+	Message string `json:"message"`
+	Layer   string `json:"layer"`
+}
+
+type ImageInspectInfo struct {
+	ID           string                `json:"id"`
+	RepoTags     []string              `json:"repoTags"`
+	RepoDigests  []string              `json:"repoDigests"`
+	Size         int64                 `json:"size"`
+	Created      string                `json:"created"`
+	Architecture string                `json:"architecture"`
+	Os           string                `json:"os"`
+	Cmd          []string              `json:"cmd"`
+	Entrypoint   []string              `json:"entrypoint"`
+	ExposedPorts []string              `json:"exposedPorts"`
+	Volumes      []string              `json:"volumes"`
+	Env          []string              `json:"env"`
+	Labels       map[string]string     `json:"labels"`
+	History      []ImageInspectHistory `json:"history"`
+}

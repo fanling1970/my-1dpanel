@@ -95,7 +95,7 @@ func RunDockerExec(timeout time.Duration, containerName string, args ...string) 
 }
 
 func (c *CommandHelper) Run(name string, arg ...string) error {
-	_, err := c.run(nil, nil, name, arg...)
+	_, err := c.run(name, arg...)
 	return err
 }
 
@@ -105,13 +105,7 @@ func (c *CommandHelper) RunWithOptionalSudo(name string, arg ...string) error {
 }
 
 func (c *CommandHelper) RunWithStdout(name string, arg ...string) (string, error) {
-	return c.run(nil, nil, name, arg...)
-}
-
-// RunWithWriters streams both outputs to the caller without buffering command output in the error.
-func (c *CommandHelper) RunWithWriters(stdout, stderr io.Writer, name string, arg ...string) error {
-	_, err := c.run(stdout, stderr, name, arg...)
-	return err
+	return c.run(name, arg...)
 }
 
 func (c *CommandHelper) RunWithOptionalSudoAndStdout(name string, arg ...string) (string, error) {
@@ -314,7 +308,7 @@ func waitPipeCommands(ctx context.Context, cmds []*exec.Cmd) error {
 	}
 }
 
-func (c *CommandHelper) run(stdoutWriter, stderrWriter io.Writer, name string, arg ...string) (string, error) {
+func (c *CommandHelper) run(name string, arg ...string) (string, error) {
 	var cmd *exec.Cmd
 	var newContext context.Context
 	var cancel context.CancelFunc
@@ -355,9 +349,7 @@ func (c *CommandHelper) run(stdoutWriter, stderrWriter io.Writer, name string, a
 	customWriter := &CustomWriter{taskItem: c.taskItem}
 	var stdout, stderr bytes.Buffer
 	var loggerCloser io.Closer
-	if stdoutWriter != nil || stderrWriter != nil {
-		cmd.Stdout, cmd.Stderr = stdoutWriter, stderrWriter
-	} else if c.taskItem != nil {
+	if c.taskItem != nil {
 		cmd.Stdout = io.MultiWriter(&stdout, customWriter)
 		cmd.Stderr = io.MultiWriter(&stderr, customWriter)
 	} else if c.logger != nil {

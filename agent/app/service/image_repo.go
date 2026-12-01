@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ type IImageRepoService interface {
 	Create(req dto.ImageRepoCreate) error
 	Update(req dto.ImageRepoUpdate) error
 	Delete(req dto.OperateByID) error
+	SpeedTest(urls []string) []dto.ImageRepoSpeed
 }
 
 func NewIImageRepoService() IImageRepoService {
@@ -80,7 +82,7 @@ func (u *ImageRepoService) List() ([]dto.ImageRepoOption, error) {
 }
 
 func (u *ImageRepoService) Create(req dto.ImageRepoCreate) error {
-	if cmd.CheckIllegal(req.Username, req.Password, req.DownloadUrl) {
+	if cmd.CheckIllegal(req.Username, req.Password, req.DownloadUrl) || hasIllegalAccelerate(req.AccelerateUrl) {
 		return buserr.New("ErrCmdIllegal")
 	}
 	imageRepo, _ := imageRepoRepo.Get(repo.WithByName(req.Name))
@@ -141,15 +143,18 @@ func (u *ImageRepoService) Delete(req dto.OperateByID) error {
 }
 
 func (u *ImageRepoService) Update(req dto.ImageRepoUpdate) error {
-	if req.ID == 1 {
-		return errors.New("The default value cannot be deleted !")
-	}
-	if cmd.CheckIllegal(req.Username, req.Password, req.DownloadUrl) {
+	if cmd.CheckIllegal(req.Username, req.Password, req.DownloadUrl) || hasIllegalAccelerate(req.AccelerateUrl) {
 		return buserr.New("ErrCmdIllegal")
 	}
 	repo, err := imageRepoRepo.Get(repo.WithByID(req.ID))
 	if err != nil {
 		return err
+	}
+	if req.ID == 1 {
+		// The built-in Docker Hub repository keeps its fixed identity; only
+		// credentials and the accelerator list can be edited.
+		req.DownloadUrl = repo.DownloadUrl
+		req.Protocol = repo.Protocol
 	}
 	needRestart := false
 	if repo.Protocol == "http" && req.Protocol == "https" {
@@ -188,6 +193,7 @@ func (u *ImageRepoService) Update(req dto.ImageRepoUpdate) error {
 
 	upMap := make(map[string]interface{})
 	upMap["download_url"] = req.DownloadUrl
+	upMap["accelerate_url"] = req.AccelerateUrl
 	upMap["protocol"] = req.Protocol
 	upMap["username"] = req.Username
 	upMap["password"] = req.Password
@@ -207,6 +213,58 @@ func (u *ImageRepoService) CheckConn(host, user, password string) error {
 		return nil
 	}
 	return errors.New(string(stdout))
+}
+
+func hasIllegalAccelerate(value string) bool {
+	for _, line := range strings.Split(value, "\n") {
+		if line = strings.TrimSpace(line); line != "" && cmd.CheckIllegal(line) {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *ImageRepoService) SpeedTest(urls []string) []dto.ImageRepoSpeed {
+	results := make([]dto.ImageRepoSpeed, 0, len(urls))
+	for _, item := range urls {
+		host := trimScheme(item)
+		if host == "" {
+			continue
+		}
+		result := dto.ImageRepoSpeed{Url: host}
+		delay, err := measureRegistryLatency(host)
+		result.Delay = delay
+		if err != nil {
+			result.Error = err.Error()
+		}
+		results = append(results, result)
+	}
+	return results
+}
+
+// measureRegistryLatency requests /v2/ and accepts any non-5xx response as
+// reachable; a 401/403 still proves the registry is answering.
+func measureRegistryLatency(host string) (int64, error) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	var lastErr error
+	for _, scheme := range []string{"https", "http"} {
+		start := time.Now()
+		req, err := http.NewRequest(http.MethodGet, scheme+"://"+host+"/v2/", nil)
+		if err != nil {
+			return 0, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		resp.Body.Close()
+		if resp.StatusCode < 500 {
+			return time.Since(start).Milliseconds(), nil
+		}
+		lastErr = fmt.Errorf("registry %s: HTTP %d", host, resp.StatusCode)
+	}
+	return 0, lastErr
 }
 
 func (u *ImageRepoService) handleRegistries(newHost, delHost, handle string) error {

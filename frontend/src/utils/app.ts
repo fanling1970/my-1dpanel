@@ -19,15 +19,22 @@ export const jumpToInstall = (type: string, key: string) => {
             jumpToPath(router, '/ai/agents/agent');
             return true;
         case 'copaw':
-        case 'hermes-agent':
-        case 'deepseek-harness':
-        case 'octop':
             router.push({
                 path: '/ai/agents/agent',
                 query: {
                     uncached: 'true',
                     open: 'create',
-                    agentType: key,
+                    agentType: 'copaw',
+                },
+            });
+            return true;
+        case 'hermes-agent':
+            router.push({
+                path: '/ai/agents/agent',
+                query: {
+                    uncached: 'true',
+                    open: 'create',
+                    agentType: 'hermes-agent',
                 },
             });
             return true;

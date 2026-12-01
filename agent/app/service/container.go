@@ -35,6 +35,7 @@ import (
 	"github.com/1Panel-dev/1Panel/agent/utils/cmd"
 	"github.com/1Panel-dev/1Panel/agent/utils/common"
 	"github.com/1Panel-dev/1Panel/agent/utils/docker"
+	"github.com/1Panel-dev/1Panel/agent/utils/imagepull"
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/build"
 	"github.com/docker/docker/api/types/container"
@@ -150,6 +151,14 @@ func (u *ContainerService) Page(ctx context.Context, req dto.PageContainer) (int
 		if err := global.DB.Where("container_id IN ?", ids).Find(&checks).Error; err != nil {
 			return 0, nil, err
 		}
+		var ignores []model.ContainerImageIgnoreUpdate
+		if err := global.DB.Where("container_id IN ?", ids).Find(&ignores).Error; err != nil {
+			return 0, nil, err
+		}
+		ignoredByID := make(map[string]model.ContainerImageIgnoreUpdate, len(ignores))
+		for _, ignore := range ignores {
+			ignoredByID[ignore.ContainerID] = ignore
+		}
 		byID := make(map[string]model.ContainerImageCheckUpdate, len(checks))
 		for _, check := range checks {
 			byID[check.ContainerID] = check
@@ -160,6 +169,11 @@ func (u *ContainerService) Page(ctx context.Context, req dto.PageContainer) (int
 				backData[i].LatestVersion = check.LatestVersion
 				backData[i].TargetImage = check.TargetImage
 				backData[i].HasUpdate = check.HasUpdate
+			}
+			if ignore, ignored := ignoredByID[backData[i].ContainerID]; ignored && sameContainerImage(ignore.ImageID, backData[i].ImageId) {
+				backData[i].HasUpdate = false
+				backData[i].LatestVersion = ""
+				backData[i].TargetImage = ""
 			}
 		}
 	}
@@ -563,7 +577,7 @@ func (u *ContainerService) ContainerCreate(req dto.ContainerOperate, inThread bo
 
 	taskItem.AddSubTask(i18n.GetWithName("ContainerImagePull", req.Image), func(t *task.Task) error {
 		if !checkImageExist(client, req.Image) || req.ForcePull {
-			if err := pullImages(taskItem, client, req.Image); err != nil {
+			if err := pullContainerImage(taskItem, client, req.Image); err != nil {
 				if !req.ForcePull {
 					return err
 				}
@@ -857,9 +871,6 @@ func (u *ContainerService) ContainerLogClean(req dto.OperationWithName) error {
 }
 
 func (u *ContainerService) StreamLogs(ctx *gin.Context, params dto.StreamLog) {
-	// Establish the stream even when the container has no output yet.
-	_, _ = io.WriteString(ctx.Writer, ": connected\n\n")
-	ctx.Writer.Flush()
 	messageChan := make(chan string, 1024)
 	errorChan := make(chan error, 1)
 	logCtx, cancel := context.WithCancel(ctx.Request.Context())
@@ -883,13 +894,7 @@ func writeContainerLogMessage(w io.Writer, done <-chan struct{}, messages <-chan
 		// The collector closes both channels when it finishes. Drain all buffered
 		// logs before handling its result, or a ready error channel can drop the tail.
 		if err := <-errors; err != nil {
-			if err == errLogContainerMissing {
-				_, _ = fmt.Fprint(w, "event: container-missing\ndata: {}\n\n")
-				return false
-			}
 			_, _ = fmt.Fprintf(w, "event: error\ndata: %v\n\n", err)
-		} else {
-			_, _ = io.WriteString(w, "event: complete\ndata: {}\n\n")
 		}
 		return false
 	}
@@ -898,10 +903,6 @@ func writeContainerLogMessage(w io.Writer, done <-chan struct{}, messages <-chan
 func collectLogs(done <-chan struct{}, params dto.StreamLog, messageChan chan<- string, errorChan chan<- error) {
 	defer close(messageChan)
 	defer close(errorChan)
-	if err := checkLogContainers(params); err != nil {
-		errorChan <- err
-		return
-	}
 	var cmdArgs []string
 	cmdArgs = append(cmdArgs, "logs")
 	if params.Follow {
@@ -995,9 +996,7 @@ func collectLogs(done <-chan struct{}, params dto.StreamLog, messageChan chan<- 
 			return
 		}
 	}
-	if err := dockerCmd.Wait(); err != nil {
-		errorChan <- err
-	}
+	_ = dockerCmd.Wait()
 }
 
 func (u *ContainerService) DownloadContainerLogs(containerType, container, since, tail string, timestamp bool, c *gin.Context) error {
@@ -1069,12 +1068,12 @@ func (u *ContainerService) DownloadContainerLogs(containerType, container, since
 			global.LOG.Errorf("os.Remove() failed: %v", err)
 		}
 	}()
-	if copyErr := copyContainerLogOutput(tempFile, stdout); copyErr != nil {
-		killContainerLogProcess(dockerCmd)
-		_ = dockerCmd.Wait()
+	copyErr := copyContainerLogOutput(tempFile, stdout)
+	waitErr := dockerCmd.Wait()
+	if copyErr != nil {
 		return copyErr
 	}
-	if waitErr := dockerCmd.Wait(); waitErr != nil {
+	if waitErr != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -1083,10 +1082,7 @@ func (u *ContainerService) DownloadContainerLogs(containerType, container, since
 	if _, err := tempFile.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	info, err := tempFile.Stat()
-	if err != nil {
-		return err
-	}
+	info, _ := tempFile.Stat()
 
 	c.Header("Content-Length", strconv.FormatInt(info.Size(), 10))
 	c.Header("Content-Disposition", "attachment; filename*=utf-8''"+url.PathEscape(info.Name()))
@@ -1745,48 +1741,71 @@ func checkImageLike(client *client.Client, imageName string) bool {
 	return false
 }
 
-func pullImages(task *task.Task, client *client.Client, imageName string) error {
-	return pullImagesContext(context.Background(), task, client, imageName)
+func pullImagesWithRepo(task *task.Task, client *client.Client, imageName string, selected *model.ImageRepo) error {
+	return pullImagesWithRepoContext(context.Background(), task, client, imageName, selected, false)
 }
 
-func pullImagesContext(ctx context.Context, task *task.Task, client *client.Client, imageName string) error {
+// pullContainerImage pulls an image that is still referenced by its original
+// reference afterwards (container create, update and backup recovery).
+func pullContainerImage(task *task.Task, client *client.Client, imageName string) error {
+	return pullContainerImageContext(context.Background(), task, client, imageName)
+}
+
+func pullContainerImageContext(ctx context.Context, task *task.Task, client *client.Client, imageName string) error {
+	return pullImagesWithRepoContext(ctx, task, client, imageName, nil, true)
+}
+
+func pullImagesWithRepoContext(ctx context.Context, task *task.Task, client *client.Client, imageName string, selected *model.ImageRepo, tagBack bool) error {
 	dockerCli := docker.NewClientWithExist(client)
-	repos, err := imageRepoRepo.List()
-	if err != nil {
-		return err
+	var target imagepull.Target
+	if selected != nil {
+		target = imagepull.ResolveWithRepo(imageName, *selected)
+	} else {
+		repos, err := imageRepoRepo.List()
+		if err != nil {
+			return err
+		}
+		target = imagepull.Resolve(imageName, repos)
 	}
-	imageRepo := selectImageRepo(imageName, repos)
-	if imageRepo == nil || !imageRepo.Auth {
-		return dockerCli.PullImageWithProcessContext(ctx, task, imageName)
+	// 需要回写原始 tag 的场景下，digest 引用无法再打 tag，保持原始地址拉取
+	if tagBack && strings.Contains(target.Original, "@") {
+		target.PullName = target.Original
+		target.Accelerated = false
+	}
+	// 打印加速地址改写后实际用于拉取的完整镜像名，便于用户确认是否走了加速
+	if task != nil {
+		task.Log(i18n.GetWithName("PullImageStart", target.PullName))
 	}
 
-	options := image.PullOptions{}
-	authConfig := registry.AuthConfig{
-		Username: imageRepo.Username,
-		Password: imageRepo.Password,
-	}
-	encodedJSON, err := json.Marshal(authConfig)
-	if err != nil {
-		return err
-	}
-	options.RegistryAuth = base64.URLEncoding.EncodeToString(encodedJSON)
-	return dockerCli.PullImageWithProcessAndOptionsContext(ctx, task, imageName, options)
-}
-
-func selectImageRepo(imageName string, repos []model.ImageRepo) *model.ImageRepo {
-	var selected *model.ImageRepo
-	selectedURLLength := 0
-	for i := range repos {
-		downloadURL := strings.TrimRight(strings.TrimSpace(repos[i].DownloadUrl), "/")
-		if downloadURL == "" || !strings.HasPrefix(imageName, downloadURL+"/") {
-			continue
+	var pullErr error
+	switch {
+	case target.Accelerated:
+		// 走加速器时匿名拉取
+		pullErr = dockerCli.PullImageWithProcessAndOptionsContext(ctx, task, target.PullName, image.PullOptions{})
+	case target.Repo != nil && target.Repo.Auth && target.Repo.Username != "":
+		authConfig := registry.AuthConfig{
+			Username: target.Repo.Username,
+			Password: target.Repo.Password,
 		}
-		if len(downloadURL) > selectedURLLength {
-			selected = &repos[i]
-			selectedURLLength = len(downloadURL)
+		encodedJSON, err := json.Marshal(authConfig)
+		if err != nil {
+			return err
+		}
+		options := image.PullOptions{RegistryAuth: base64.URLEncoding.EncodeToString(encodedJSON)}
+		pullErr = dockerCli.PullImageWithProcessAndOptionsContext(ctx, task, target.PullName, options)
+	default:
+		pullErr = dockerCli.PullImageWithProcessContext(ctx, task, target.PullName)
+	}
+	if pullErr != nil {
+		return pullErr
+	}
+	if tagBack && target.Changed() {
+		// 容器与 compose 仍以原始镜像名引用镜像，拉取后回写原始 tag
+		if err := dockerCli.TagImage(ctx, target.PullName, target.Original); err != nil {
+			return fmt.Errorf("tag image %s as %s failed, err: %v", target.PullName, target.Original, err)
 		}
 	}
-	return selected
+	return nil
 }
 
 func loadCpuAndMem(ctx context.Context, client *client.Client, containerItem string) dto.ContainerListStats {
@@ -2133,6 +2152,14 @@ func searchWithFilter(req dto.PageContainer, containers []container.Summary) []d
 			return list[i].Created > list[j].Created
 		})
 	}
+	composeRecords, _ := composeRepo.ListRecord()
+	composeDescriptions := make(map[string]string, len(composeRecords))
+	for _, record := range composeRecords {
+		if record.Description != "" {
+			composeDescriptions[record.Name] = record.Description
+		}
+	}
+	projectByContainerID := make(map[string]string)
 	for _, item := range list {
 		IsFromCompose := false
 		if _, ok := item.Labels[composeProjectLabel]; ok {
@@ -2155,6 +2182,9 @@ func searchWithFilter(req dto.PageContainer, containers []container.Summary) []d
 			IsFromApp:     IsFromApp,
 			IsFromCompose: IsFromCompose,
 		}
+		if project, ok := item.Labels[composeProjectLabel]; ok {
+			projectByContainerID[item.ID] = project
+		}
 		if item.NetworkSettings != nil && len(item.NetworkSettings.Networks) > 0 {
 			networks := make([]string, 0, len(item.NetworkSettings.Networks))
 			for key := range item.NetworkSettings.Networks {
@@ -2172,6 +2202,9 @@ func searchWithFilter(req dto.PageContainer, containers []container.Summary) []d
 				records[i].Description = desc.Description
 				records[i].IsPinned = desc.IsPinned
 			}
+		}
+		if records[i].Description == "" && records[i].IsFromCompose {
+			records[i].Description = composeDescriptions[projectByContainerID[records[i].ContainerID]]
 		}
 	}
 	sort.Slice(records, func(i, j int) bool {

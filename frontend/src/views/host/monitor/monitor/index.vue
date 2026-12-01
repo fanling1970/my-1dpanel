@@ -831,7 +831,7 @@ onMounted(() => {
     font-weight: 500;
     margin-top: 3px;
     cursor: pointer;
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
 }
 .title {
     font-size: 16px;

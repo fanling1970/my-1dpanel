@@ -44,12 +44,7 @@ func (b *BaseApi) TestByInfo(c *gin.Context) {
 		return
 	}
 
-	connected, err := hostService.TestByInfo(req)
-	if err != nil {
-		helper.InternalServer(c, err)
-		return
-	}
-	helper.SuccessWithData(c, connected)
+	helper.SuccessWithData(c, hostService.TestByInfo(req))
 }
 
 // @Tags Host

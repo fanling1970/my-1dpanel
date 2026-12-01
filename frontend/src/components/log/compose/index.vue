@@ -12,15 +12,13 @@
             </el-tooltip>
         </template>
         <template #content>
-            <slot name="log" v-bind="{ compose, resource, container, node, highlightDiff }">
-                <ContainerLog
-                    :compose="compose"
-                    :resource="resource"
-                    :container="container"
-                    :node="node"
-                    :highlightDiff="highlightDiff"
-                />
-            </slot>
+            <ContainerLog
+                :compose="compose"
+                :resource="resource"
+                :container="container"
+                :node="node"
+                :highlightDiff="highlightDiff"
+            />
         </template>
     </DrawerPro>
 </template>

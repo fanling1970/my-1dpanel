@@ -722,9 +722,6 @@ onMounted(() => {
         isCreate.value = true;
     }
     search();
-    if (router.currentRoute.value.query.command) {
-        toTerminal();
-    }
 });
 </script>
 

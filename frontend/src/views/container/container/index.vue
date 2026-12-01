@@ -3,182 +3,161 @@
         <docker-status v-model:isActive="isActive" v-model:isExist="isExist" @search="search" />
 
         <LayoutContent :title="$t('menu.container', 2)" v-if="isExist" :class="{ mask: !isActive }">
-            <template #title>
-                <div class="dp-page">
-                    <div class="dp-breadcrumb">
-                        <span>{{ $t('menu.container', 2) }}</span>
-                        <span class="dp-breadcrumb-sep">/</span>
-                        <span class="dp-breadcrumb-current">容器列表</span>
-                    </div>
-                    <div class="dp-header">
-                        <div class="dp-title">容器列表</div>
-                    </div>
-                    <div class="dp-batch">
-                        <div class="dp-batch-row dp-batch-row-head">
-                            <div class="dp-batch-left">
-                                <el-button v-permission type="primary" @click="onContainerOperate('')">
-                                    创建容器
-                                </el-button>
-                                <el-button v-permission @click="onCommandCreate">通过命令创建</el-button>
-                                <el-button v-permission @click="onImportCreate()">
-                                    {{ $t('commons.button.import') }}
-                                </el-button>
-                                <el-button v-permission @click="onClean()">
-                                    {{ $t('container.containerPrune') }}
-                                </el-button>
-                                <el-dropdown v-permission trigger="click" @command="onImageCheckUpdateCommand">
-                                    <el-button :loading="imageCheckUpdateBusy">
-                                        {{ $t('container.imageCheckUpdates') }}
-                                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                                    </el-button>
-                                    <template #dropdown>
-                                        <el-dropdown-menu>
-                                            <el-dropdown-item
-                                                command="check"
-                                                :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
-                                            >
-                                                {{ $t('container.imageCheckUpdateNow') }}
-                                            </el-dropdown-item>
-                                            <el-dropdown-item
-                                                command="schedule"
-                                                :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
-                                            >
-                                                {{
-                                                    $t(
-                                                        imageCheckUpdateStatus?.enabled
-                                                            ? 'container.imageCheckUpdateDisable'
-                                                            : 'container.imageCheckUpdateSchedule',
-                                                    )
-                                                }}
-                                            </el-dropdown-item>
-                                        </el-dropdown-menu>
-                                    </template>
-                                </el-dropdown>
-                            </div>
-                            <div class="dp-batch-right">
-                                <div class="dp-batch-search">
-                                    <el-input
-                                        v-model="searchName"
-                                        clearable
-                                        placeholder="请输入"
-                                        @keyup.enter="search()"
-                                        @clear="search()"
-                                    />
-                                    <el-button type="primary" @click="search()">查询</el-button>
-                                    <el-button @click="onResetFilter">重置</el-button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="dp-batch-row dp-batch-row-body">
-                            <div class="dp-batch-left">
-                                <div class="dp-batch-select-wrap">
-                                    <el-button @click="onCancelSelect">取消选择</el-button>
-                                    <span v-if="selects.length > 0" class="dp-batch-badge">
-                                        {{ selects.length }}
-                                    </span>
-                                </div>
-                                <span class="dp-batch-trigger" @click.capture="onBatchTrigger">
-                                    <el-dropdown trigger="click" @command="onBatchCommand">
-                                        <el-button type="primary" plain>
-                                            批量操作
-                                            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                                        </el-button>
-                                        <template #dropdown>
-                                            <el-dropdown-menu>
-                                                <el-dropdown-item disabled>操作</el-dropdown-item>
-                                                <el-dropdown-item
-                                                    command="pause"
-                                                    :disabled="checkStatus('pause', null)"
-                                                >
-                                                    <el-icon class="mr-1"><VideoPause /></el-icon>
-                                                    {{ $t('container.pause') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item
-                                                    command="restart"
-                                                    :disabled="checkStatus('restart', null)"
-                                                >
-                                                    <el-icon class="mr-1"><RefreshRight /></el-icon>
-                                                    {{ $t('container.restart') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item command="stop" :disabled="checkStatus('stop', null)">
-                                                    <el-icon class="mr-1"><CircleClose /></el-icon>
-                                                    {{ $t('container.stop') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item disabled>管理</el-dropdown-item>
-                                                <el-dropdown-item command="commit" :disabled="selects.length !== 1">
-                                                    <el-icon class="mr-1"><Calendar /></el-icon>
-                                                    {{ $t('container.makeImage') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item command="inspect" :disabled="selects.length !== 1">
-                                                    <el-icon class="mr-1"><View /></el-icon>
-                                                    查看
-                                                </el-dropdown-item>
-                                                <el-dropdown-item command="edit" :disabled="selects.length !== 1">
-                                                    <el-icon class="mr-1"><Edit /></el-icon>
-                                                    {{ $t('commons.button.edit') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item
-                                                    command="log"
-                                                    divided
-                                                    :disabled="selects.length !== 1"
-                                                >
-                                                    <el-icon class="mr-1"><Document /></el-icon>
-                                                    {{ $t('commons.button.log') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item command="terminal" :disabled="selects.length !== 1">
-                                                    <el-icon class="mr-1"><Monitor /></el-icon>
-                                                    控制台
-                                                </el-dropdown-item>
-                                                <el-dropdown-item command="dir" :disabled="selects.length !== 1">
-                                                    <el-icon class="mr-1"><Folder /></el-icon>
-                                                    {{ $t('home.dir') }}
-                                                </el-dropdown-item>
-                                                <el-dropdown-item
-                                                    command="remove"
-                                                    divided
-                                                    style="color: var(--el-color-danger)"
-                                                >
-                                                    <el-icon class="mr-1"><Delete /></el-icon>
-                                                    {{ $t('commons.button.delete') }}
-                                                </el-dropdown-item>
-                                            </el-dropdown-menu>
-                                        </template>
-                                    </el-dropdown>
-                                </span>
-                            </div>
-                            <div class="dp-batch-right">
-                                <el-button type="danger" :icon="Delete" @click="onBatchRemove">批量删除</el-button>
-                                <div class="dp-table-toolbar">
-                                    <TableViewSwitch v-model="viewMode" storage-key="container" />
-                                    <el-tooltip
-                                        :content="
-                                            includeAppStore
-                                                ? $t('container.includeAppstore')
-                                                : $t('container.excludeAppstore')
-                                        "
-                                    >
-                                        <el-button
-                                            :type="includeAppStore ? '' : 'primary'"
-                                            @click="searchWithAppShow(!includeAppStore)"
-                                            :icon="includeAppStore ? 'View' : 'Hide'"
-                                        />
-                                    </el-tooltip>
-                                    <TableRefresh @search="search()" />
-                                    <TableSetting title="container-refresh" @search="refresh()" />
-                                    <fu-table-column-select
-                                        :columns="columns"
-                                        trigger="hover"
-                                        :title="$t('commons.table.selectColumn')"
-                                        popper-class="popper-class"
-                                        :only-icon="true"
-                                    />
-                                </div>
-                            </div>
-                        </div>
+            <template #search v-if="tags.length !== 0">
+                <div class="card-interval" v-if="isExist && isActive">
+                    <div v-for="item in tags" :key="item.key" class="inline">
+                        <el-button
+                            v-if="item.count"
+                            class="tag-button"
+                            :class="activeTag === item.key ? '' : 'no-active'"
+                            @click="searchWithStatus(item.key)"
+                            :type="activeTag === item.key ? 'primary' : ''"
+                            :plain="activeTag !== item.key"
+                        >
+                            {{ item.key === 'all' ? $t('commons.table.all') : $t('commons.status.' + item.key) }} *
+                            {{ item.count }}
+                        </el-button>
                     </div>
                 </div>
             </template>
 
+            <template #leftToolBar>
+                <el-button v-permission type="primary" @click="onContainerOperate('')">
+                    {{ $t('commons.button.create') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onImportCreate()">
+                    {{ $t('commons.button.import') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onClean()">
+                    {{ $t('container.containerPrune') }}
+                </el-button>
+                <el-button-group v-if="selects.length > 0" v-permission class="container-batch-buttons">
+                    <el-button :disabled="checkStatus('start', null)" @click="onOperate('start', null)">
+                        {{ $t('container.start') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('stop', null)" @click="onOperate('stop', null)">
+                        {{ $t('container.stop') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('restart', null)" @click="onOperate('restart', null)">
+                        {{ $t('commons.button.restart') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('kill', null)" @click="onOperate('kill', null)">
+                        {{ $t('container.kill') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('pause', null)" @click="onOperate('pause', null)">
+                        {{ $t('container.pause') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('unpause', null)" @click="onOperate('unpause', null)">
+                        {{ $t('container.unpause') }}
+                    </el-button>
+                    <el-button :disabled="checkStatus('remove', null)" @click="onOperate('remove', null)">
+                        {{ $t('commons.button.delete') }}
+                    </el-button>
+                </el-button-group>
+            </template>
+            <template #toolbar>
+                <div class="container-selection-bar">
+                    <div class="selection-left" v-permission>
+                        <el-badge :value="selects.length" :hidden="selects.length === 0" :offset="[2, 2]">
+                            <el-button :disabled="selects.length === 0" @click="clearSelection">
+                                {{ $t('container.cancelSelect') }}
+                            </el-button>
+                        </el-badge>
+                        <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
+                            <el-button type="primary" :disabled="selects.length === 0">
+                                {{ $t('container.batchOperate') }}
+                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                            </el-button>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="terminal" :disabled="!canTerminal">
+                                        {{ $t('menu.terminal') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="log" :disabled="!singleContainer">
+                                        {{ $t('commons.button.log') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="dir" :disabled="!canDir">
+                                        {{ $t('home.dir') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="edit" :disabled="!singleContainer">
+                                        {{ $t('commons.button.edit') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="upgrade">
+                                        {{ $t('commons.button.upgrade') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="backup" :disabled="!singleContainer">
+                                        {{ $t('commons.button.backup') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="monitor" :disabled="!canMonitor">
+                                        {{ $t('menu.monitor') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="makeImage" :disabled="!singleContainer">
+                                        {{ $t('container.makeImage') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="remove">
+                                        {{ $t('commons.button.delete') }}
+                                    </el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
+                    </div>
+                    <div class="selection-right">
+                        <el-button type="danger" :disabled="selects.length === 0" @click="onOperate('remove', null)">
+                            {{ $t('container.batchDelete') }}
+                        </el-button>
+                        <el-dropdown trigger="click" @command="onImageCheckUpdateCommand">
+                            <el-button type="primary" plain :loading="imageCheckUpdateBusy">
+                                {{ $t('container.imageCheckUpdates') }}
+                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                            </el-button>
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item
+                                        command="check"
+                                        :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
+                                    >
+                                        {{ $t('container.imageCheckUpdateNow') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item
+                                        command="schedule"
+                                        :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
+                                    >
+                                        {{
+                                            $t(
+                                                imageCheckUpdateStatus?.enabled
+                                                    ? 'container.imageCheckUpdateDisable'
+                                                    : 'container.imageCheckUpdateSchedule',
+                                            )
+                                        }}
+                                    </el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
+                        <TableViewSwitch v-model="viewMode" storage-key="container" />
+                        <TableSearch @search="search()" v-model:searchName="searchName" />
+                        <el-tooltip
+                            :content="
+                                includeAppStore ? $t('container.includeAppstore') : $t('container.excludeAppstore')
+                            "
+                        >
+                            <el-button
+                                :type="includeAppStore ? '' : 'primary'"
+                                @click="searchWithAppShow(!includeAppStore)"
+                                :icon="includeAppStore ? 'View' : 'Hide'"
+                            />
+                        </el-tooltip>
+                        <TableRefresh @search="search()" />
+                        <TableSetting title="container-refresh" @search="refresh()" />
+                        <fu-table-column-select
+                            :columns="columns"
+                            trigger="hover"
+                            :title="$t('commons.table.selectColumn')"
+                            popper-class="popper-class"
+                            :only-icon="true"
+                        />
+                    </div>
+                </div>
+            </template>
             <template #main>
                 <ComplexTable
                     ref="containerTableRef"
@@ -191,26 +170,30 @@
                     row-key="containerID"
                     @sort-change="search"
                     @search="search"
-                    :row-style="{ height: '52px' }"
+                    :row-style="{ height: '65px' }"
                     style="width: 100%"
                     :columns="columns"
                     localKey="containerColumn"
-                    :heightDiff="heightDiff"
+                    :heightDiff="300"
                 >
                     <el-table-column type="selection" width="32" />
                     <el-table-column
-                        label="名称"
-                        min-width="200"
+                        :label="$t('commons.table.name')"
+                        min-width="250"
                         prop="name"
                         sortable="custom"
                         card-type="name"
+                        fix
+                        :fixed="isMobile ? false : 'left'"
                         show-overflow-tooltip
                     >
                         <template #default="{ row }">
-                            <div class="dp-name-cell">
-                                <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
-                                    {{ row.name }}
-                                </el-text>
+                            <ContainerStateDot :state="row.state" />
+                            <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
+                                {{ row.name }}
+                            </el-text>
+
+                            <div class="float-right">
                                 <el-tooltip
                                     :content="row.isPinned ? $t('commons.table.unpin') : $t('commons.table.pin')"
                                 >
@@ -218,7 +201,7 @@
                                         class="container-pin-button"
                                         :class="{ 'is-pinned': row.isPinned }"
                                         link
-                                        size="small"
+                                        size="large"
                                         :type="row.isPinned ? 'warning' : 'info'"
                                         v-permission
                                         @click="changePinned(row, true)"
@@ -229,85 +212,83 @@
                             </div>
                         </template>
                     </el-table-column>
-                    <el-table-column label="描述" min-width="180" prop="description" show-overflow-tooltip>
+                    <el-table-column
+                        min-width="200"
+                        :label="$t('commons.table.description')"
+                        card-type="description"
+                        prop="description"
+                        show-overflow-tooltip
+                    >
                         <template #default="{ row }">
-                            <span class="dp-desc-cell">{{ row.description || '—' }}</span>
+                            <fu-input-rw-switch
+                                v-model="row.description"
+                                v-permission
+                                @enter="changePinned(row, false)"
+                                @blur="changePinned(row, false)"
+                            />
                         </template>
                     </el-table-column>
                     <el-table-column
-                        label="对外访问"
+                        :label="$t('commons.table.port')"
+                        :width="isMobile ? 260 : 'auto'"
                         align="left"
                         card-type="content-full"
-                        min-width="240"
+                        min-width="200"
                         prop="ports"
                     >
-                        <template #default="{ row }">
-                            <div v-if="row.ports && row.ports.length" class="dp-port-list">
-                                <span
-                                    v-for="item in row.ports"
+                        <template #default="{ row, viewMode: columnViewMode }">
+                            <div
+                                v-if="row.ports"
+                                class="container-port-list"
+                                :class="{ 'is-card': columnViewMode === 'card' }"
+                            >
+                                <el-tooltip
+                                    v-for="item in row.ports.slice(0, 2)"
                                     :key="item"
-                                    class="dp-port-pill"
-                                    :class="{ 'is-link': item.indexOf('->') !== -1 }"
-                                    @click="item.indexOf('->') !== -1 && goDashboard(item)"
+                                    :hide-after="20"
+                                    :content="item"
+                                    v-bind="TABLE_TOOLTIP_OPTIONS"
                                 >
-                                    <el-icon v-if="item.indexOf('->') !== -1" class="dp-port-icon">
-                                        <Position />
-                                    </el-icon>
-                                    {{ item }}
-                                </span>
+                                    <el-button
+                                        v-if="item.indexOf('->') !== -1"
+                                        @click="goDashboard(item)"
+                                        icon="Position"
+                                        type="primary"
+                                        link
+                                        size="small"
+                                    >
+                                        {{ item }}
+                                    </el-button>
+                                    <el-button v-else link size="small">{{ item }}</el-button>
+                                </el-tooltip>
+                                <el-button
+                                    v-if="row.ports.length > 2"
+                                    link
+                                    type="primary"
+                                    size="small"
+                                    @click="openPorts(row)"
+                                >
+                                    +{{ row.ports.length - 2 }}
+                                </el-button>
                             </div>
-                            <span v-else class="dp-empty">—</span>
+                            <div v-else class="container-port-empty"></div>
                         </template>
                     </el-table-column>
                     <el-table-column
-                        label="占用率"
-                        card-type="content"
+                        :label="$t('container.image')"
+                        card-type="description"
                         show-overflow-tooltip
-                        prop="resource"
-                        min-width="120"
+                        min-width="180"
                     >
                         <template #default="{ row }">
-                            <span v-if="row.state !== 'running'">—</span>
-                            <ContainerResource v-else-if="row.hasLoad" :stats="row">
-                                <el-descriptions-item v-if="row.hasLoadSize">
-                                    <template #label>
-                                        {{ $t('container.sizeRw') }}
-                                        <el-tooltip :content="$t('container.sizeRwHelper')">
-                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                        </el-tooltip>
-                                    </template>
-                                    {{ computeSize2(row.sizeRw) }}
-                                </el-descriptions-item>
-                                <el-descriptions-item :label="$t('container.sizeRootFs')" v-if="row.hasLoadSize">
-                                    <template #label>
-                                        {{ $t('container.sizeRootFs') }}
-                                        <el-tooltip :content="$t('container.sizeRootFsHelper')">
-                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
-                                        </el-tooltip>
-                                    </template>
-                                    {{ computeSize2(row.sizeRootFs) }}
-                                </el-descriptions-item>
-                                <template #footer>
-                                    <el-button
-                                        class="mt-2"
-                                        v-if="!row.hasLoadSize"
-                                        size="small"
-                                        link
-                                        type="primary"
-                                        @click="loadSize(row)"
-                                    >
-                                        {{ $t('container.loadSize') }}
-                                    </el-button>
-                                </template>
-                            </ContainerResource>
-                            <div v-else>
-                                <el-button link loading></el-button>
-                            </div>
+                            <el-link type="primary" :underline="false" @click="onImageInspect(row.imageName)">
+                                {{ row.imageName }}
+                            </el-link>
                         </template>
                     </el-table-column>
                     <el-table-column
                         card-type="status"
-                        label="运行状态"
+                        :label="$t('commons.table.status')"
                         min-width="150"
                         prop="state"
                     >
@@ -318,7 +299,7 @@
                                     (visible) => handleStatusDropdownVisibleChange(row.containerID, visible)
                                 "
                             >
-                                <Status v-permission :status="row.state" :operate="false" />
+                                <Status v-permission :status="row.state" :operate="true" />
                                 <template #dropdown>
                                     <el-dropdown-menu v-if="activeDropdownContainerId === row.containerID">
                                         <el-dropdown-item
@@ -363,12 +344,109 @@
                         </template>
                     </el-table-column>
                     <el-table-column
-                        label="镜像名称"
+                        :label="$t('container.source')"
+                        card-type="content"
+                        show-overflow-tooltip
+                        prop="resource"
+                        min-width="200"
+                    >
+                        <template #default="{ row, viewMode: columnViewMode }">
+                            <span v-if="row.state !== 'running'">—</span>
+                            <ContainerResourceCell
+                                v-else-if="row.hasLoad"
+                                :stats="row"
+                                :compact="columnViewMode === 'card'"
+                            >
+                                <el-descriptions-item v-if="row.hasLoadSize">
+                                    <template #label>
+                                        {{ $t('container.sizeRw') }}
+                                        <el-tooltip :content="$t('container.sizeRwHelper')">
+                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                        </el-tooltip>
+                                    </template>
+                                    {{ computeSize2(row.sizeRw) }}
+                                </el-descriptions-item>
+                                <el-descriptions-item :label="$t('container.sizeRootFs')" v-if="row.hasLoadSize">
+                                    <template #label>
+                                        {{ $t('container.sizeRootFs') }}
+                                        <el-tooltip :content="$t('container.sizeRootFsHelper')">
+                                            <el-icon class="icon-item"><InfoFilled /></el-icon>
+                                        </el-tooltip>
+                                    </template>
+                                    {{ computeSize2(row.sizeRootFs) }}
+                                </el-descriptions-item>
+                                <template #footer>
+                                    <el-button
+                                        class="mt-2"
+                                        v-if="!row.hasLoadSize"
+                                        size="small"
+                                        link
+                                        type="primary"
+                                        @click="loadSize(row)"
+                                    >
+                                        {{ $t('container.loadSize') }}
+                                    </el-button>
+                                </template>
+                            </ContainerResourceCell>
+                            <div v-else>
+                                <el-button link loading></el-button>
+                            </div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column
+                        :label="$t('container.ip')"
+                        :width="isMobile ? 120 : 'auto'"
+                        card-type="content"
+                        min-width="120"
+                        prop="network"
+                    >
+                        <template #default="{ row }">
+                            <div v-if="getNetworkItems(row).length">
+                                <div v-for="(item, index) in getNetworkItems(row)" :key="index">{{ item }}</div>
+                            </div>
+                            <span v-else>-</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column
+                        :label="$t('container.related')"
                         card-type="description"
                         show-overflow-tooltip
-                        min-width="180"
-                        prop="imageName"
-                    />
+                        min-width="210"
+                        prop="appName"
+                    >
+                        <template #default="{ row }">
+                            <el-button v-if="row.appName || row.websites?.length" link icon="Position" />
+                            <el-text
+                                v-if="row.appName"
+                                link
+                                class="cursor-pointer"
+                                size="small"
+                                @click="routerToName('AppInstalled')"
+                            >
+                                {{ $t('app.app') }}: {{ row.appName }} [{{ row.appInstallName }}]
+                            </el-text>
+                            <el-text
+                                v-if="row.websites?.length"
+                                link
+                                class="cursor-pointer"
+                                size="small"
+                                @click="routerToName('Website')"
+                            >
+                                {{ $t('menu.website') }}:
+                                {{ row.websites.join(',') }}
+                            </el-text>
+                            <span v-if="!row.appName && !row.websites?.length">-</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column
+                        :label="$t('container.upTime')"
+                        card-type="description"
+                        min-width="200"
+                        show-overflow-tooltip
+                        prop="runTime"
+                    >
+                        <template #default="{ row }">{{ formatRunTime(row.runTime) }}</template>
+                    </el-table-column>
                     <!-- The API sorts by createdAt; the row field is named createTime. -->
                     <el-table-column
                         :label="$t('commons.table.createdAt')"
@@ -396,74 +474,82 @@
                 </ComplexTable>
             </template>
 
+            <ContainerPortsDialog
+                v-model="portsDialogVisible"
+                :container="portsDialogContainer"
+                :ports="selectedPorts"
+                @jump="goDashboard"
+            />
         </LayoutContent>
 
         <OpDialog ref="opRef" @search="search" @submit="onSubmitOperate" />
 
-        <ContainerInspectDialog ref="containerInspectRef" />
+        <ContainerDetailDrawer ref="containerDetailRef" @edit="onContainerOperate" />
+        <ImageInspectDialog ref="imageInspectRef" />
         <PruneDialog @search="search" ref="dialogPruneRef" />
 
+        <RenameDialog @search="search" ref="dialogRenameRef" />
         <ContainerLogDialog ref="dialogContainerLogRef" :highlightDiff="210" />
+        <UpgradeDialog @search="search" ref="dialogUpgradeRef" />
         <CommitDialog @search="search" ref="dialogCommitRef" />
+        <MonitorDialog ref="dialogMonitorRef" />
         <TerminalDialog ref="dialogTerminalRef" />
         <ContainerFileDrawer ref="dialogFileBrowserRef" />
 
         <PortJumpDialog ref="dialogPortJumpRef" />
+        <Backups ref="dialogBackupRef" />
         <Uploads ref="uploadRef" @close="search" />
         <TaskLog ref="taskLogRef" width="70%" @close="search" />
     </div>
 </template>
 
 <script lang="ts" setup>
+import { TABLE_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
 import PruneDialog from '@/views/container/container/prune/index.vue';
+import RenameDialog from '@/views/container/container/rename/index.vue';
+import UpgradeDialog from '@/views/container/container/upgrade/index.vue';
 import CommitDialog from '@/views/container/container/commit/index.vue';
+import MonitorDialog from '@/views/container/container/monitor/index.vue';
 import TerminalDialog from '@/views/container/container/terminal/index.vue';
 import ContainerFileDrawer from '@/views/container/container/file-browser/index.vue';
-import ContainerInspectDialog from '@/views/container/container/inspect/index.vue';
+import ContainerDetailDrawer from '@/views/container/container/detail/index.vue';
+import ImageInspectDialog from '@/views/container/container/image-inspect/index.vue';
 import PortJumpDialog from '@/components/port-jump/index.vue';
+import { isContainerOperationDisabled } from '@/views/container/container/composables/useContainerStatus';
+import { formatRunTime } from '@/views/container/container/composables/useContainerRuntime';
+import { useContainerStatusDropdown } from '@/views/container/container/composables/useContainerStatusDropdown';
+import { useContainerPorts } from '@/views/container/container/composables/useContainerPorts';
+import { useContainerStats } from '@/views/container/container/composables/useContainerStats';
+import { useContainerImageCheckUpdate } from '@/views/container/container/composables/useContainerImageCheckUpdate';
+import ContainerPortsDialog from '@/views/container/container/components/ContainerPortsDialog.vue';
+import ContainerResourceCell from '@/views/container/container/components/ContainerResourceCell.vue';
+import ContainerStateDot from '@/views/container/container/components/ContainerStateDot.vue';
 import TaskLog from '@/components/log/task/index.vue';
+import Backups from '@/components/backup/index.vue';
 import Uploads from '@/components/upload/index.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
 import ContainerLogDialog from '@/components/log/container-drawer/index.vue';
 import Status from '@/components/status/index.vue';
-import { toRef, onMounted, onActivated, onBeforeUnmount, onDeactivated, nextTick, reactive, ref, watch } from 'vue';
-import { showImageProxyRequired, isRuntimeProxyRequired } from '@/utils/image-remote';
+import { toRef, computed, onBeforeUnmount, onDeactivated, reactive, ref } from 'vue';
+
+import { ArrowDown } from '@element-plus/icons-vue';
 import {
-    ArrowDown,
-    Calendar,
-    CircleClose,
-    Delete,
-    Document,
-    Edit,
-    Folder,
-    Monitor,
-    Position,
-    RefreshRight,
-    VideoPause,
-    View,
-} from '@element-plus/icons-vue';
-import {
-    getContainerImageCheckUpdateStatus,
-    runContainerImageCheckUpdate,
-    setContainerImageCheckUpdateSchedule,
-    type ContainerImageCheckUpdateStatus,
-    containerItemStats,
     containerListStats,
     containerOperator,
     inspect,
+    loadContainerStatus,
     searchContainer,
 } from '@/api/modules/container';
 import { Container } from '@/api/interface/container';
 import i18n from '@/lang';
-import { MsgSuccess, MsgWarning } from '@/utils/message';
+import { MsgSuccess } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
-import { routerToNameWithQuery } from '@/utils/router';
+import { routerToName, routerToNameWithQuery } from '@/utils/router';
 import router from '@/routers';
 import { computeSize2 } from '@/utils/size';
-import ContainerResource from '@/components/container-resource/index.vue';
 import { newUUID } from '@/utils/id';
-import { updateCommonDescription, getSettingBaseInfo } from '@/api/modules/setting';
+import { updateCommonDescription } from '@/api/modules/setting';
 
 const { currentNode, isAdminOrNodeAdmin, isMobile } = useGlobalStore();
 
@@ -473,8 +559,14 @@ const isExist = ref(false);
 const loading = ref(false);
 const viewMode = ref<'table' | 'card'>('table');
 const data = ref<any[]>([]);
+const selects = ref<any>([]);
 const containerTableRef = ref();
-const selects = ref<any[]>([]);
+const singleContainer = computed<Container.ContainerInfo | null>(() =>
+    selects.value.length === 1 ? selects.value[0] : null,
+);
+const canTerminal = computed(() => Boolean(singleContainer.value?.state === 'running' && isAdminOrNodeAdmin.value));
+const canDir = computed(() => Boolean(singleContainer.value?.state === 'running'));
+const canMonitor = computed(() => Boolean(singleContainer.value?.state === 'running'));
 const defaultSort = { prop: 'name', order: 'ascending' };
 const paginationConfig = reactive({
     currentPage: 1,
@@ -485,8 +577,16 @@ const paginationConfig = reactive({
     order: defaultSort.order,
 });
 const searchName = ref();
+const dialogUpgradeRef = ref();
 const dialogCommitRef = ref();
 const dialogPortJumpRef = ref();
+
+const { portsDialogVisible, selectedPorts, portsDialogContainer, goDashboard, openPorts, getNetworkItems } =
+    useContainerPorts({ data, dialogPortJumpRef });
+const { tags, syncContainerRows, applyStatsToRows, resetStoppedStats, updateTags, loadSize } = useContainerStats({
+    data,
+});
+const dialogBackupRef = ref();
 const opRef = ref();
 const includeAppStore = ref(localStorage.getItem('includeAppStore') !== 'false');
 const columns = ref([]);
@@ -510,99 +610,7 @@ useSearchState(
     { onRevisit: () => search() },
 );
 
-const activeDropdownContainerId = ref('');
-const statFields = [
-    'cpuTotalUsage',
-    'systemUsage',
-    'cpuPercent',
-    'percpuUsage',
-    'memoryCache',
-    'memoryUsage',
-    'memoryLimit',
-    'memoryPercent',
-] as const;
-
-const assignFields = (target: Record<string, any>, source: Record<string, any>, skipKeys: string[] = []) => {
-    const skipSet = new Set(skipKeys);
-    for (const [key, value] of Object.entries(source)) {
-        if (skipSet.has(key)) {
-            continue;
-        }
-        if (target[key] !== value) {
-            target[key] = value;
-        }
-    }
-};
-
-const syncContainerRows = (containers: Record<string, any>[]) => {
-    const currentMap = new Map(data.value.map((item) => [item.containerID, item]));
-    data.value = containers.map((container) => {
-        const current = currentMap.get(container.containerID);
-        if (!current) {
-            return container;
-        }
-        assignFields(current, container);
-        return current;
-    });
-};
-
-const applyStatsToRows = (stats: Record<string, any>[]) => {
-    if (stats.length === 0 || data.value.length === 0) {
-        return;
-    }
-    const statsMap = new Map(stats.map((item) => [item.containerID, item]));
-    for (const container of data.value) {
-        const stat = statsMap.get(container.containerID);
-        if (!stat) {
-            continue;
-        }
-        if (!container.hasLoad) {
-            container.hasLoad = true;
-        }
-        for (const field of statFields) {
-            if (container[field] !== stat[field]) {
-                container[field] = stat[field];
-            }
-        }
-    }
-};
-
-const handleStatusDropdownVisibleChange = (containerID: string, visible: boolean) => {
-    if (visible) {
-        activeDropdownContainerId.value = containerID;
-        return;
-    }
-    if (activeDropdownContainerId.value === containerID) {
-        activeDropdownContainerId.value = '';
-    }
-};
-
-const goDashboard = async (port: any) => {
-    if (port.indexOf('127.0.0.1') !== -1) {
-        MsgWarning(i18n.global.t('container.unExposedPort'));
-        return;
-    }
-    if (port.indexOf(':') === -1) {
-        MsgWarning(i18n.global.t('commons.msg.errPort'));
-        return;
-    }
-    let portEx = port.match(/:(\d+)/)[1];
-
-    let matches = port.match(new RegExp(':', 'g'));
-    let ip = matches && matches.length > 1 ? 'ipv6' : 'ipv4';
-    dialogPortJumpRef.value.acceptParams({ port: portEx, ip: ip });
-};
-
-const onResetFilter = () => {
-    searchName.value = '';
-    activeTag.value = 'all';
-    paginationConfig.state = 'all';
-    search();
-};
-
-const onCancelSelect = () => {
-    containerTableRef.value?.clearSelects();
-};
+const { activeDropdownContainerId, handleStatusDropdownVisibleChange } = useContainerStatusDropdown();
 
 interface Filters {
     filters?: string;
@@ -611,9 +619,11 @@ const props = withDefaults(defineProps<Filters>(), {
     filters: '',
 });
 
-const containerInspectRef = ref();
+const containerDetailRef = ref();
+const imageInspectRef = ref();
 
 const dialogContainerLogRef = ref();
+const dialogRenameRef = ref();
 const dialogPruneRef = ref();
 
 let requestController: AbortController | undefined;
@@ -649,6 +659,13 @@ const loadContainers = async (background = false, column?: any) => {
         order: paginationConfig.order,
         excludeAppStore: !includeAppStore.value,
     };
+    const statusRequest = loadContainerStatus(undefined, true, controller.signal)
+        .then((res) => {
+            if (!controller.signal.aborted) {
+                updateTags(res.data || {});
+            }
+        })
+        .catch(() => {}); // Request errors are reported by the HTTP layer.
     try {
         const res = await searchContainer(params, undefined, controller.signal);
         if (controller.signal.aborted) {
@@ -658,14 +675,8 @@ const loadContainers = async (background = false, column?: any) => {
         syncContainerRows(containers);
         paginationConfig.total = res.data.total;
         loading.value = false;
-        // Stopped containers no longer produce samples; discard their previous usage.
-        for (const row of data.value) {
-            if (row.state !== 'running') {
-                for (const field of statFields) {
-                    row[field] = 0;
-                }
-            }
-        }
+        // Stopped containers no longer produce samples; reset their previous usage.
+        resetStoppedStats();
         const ids = containers.filter((item) => item.state === 'running').map((item) => item.containerID);
         if (ids.length > 0) {
             const stats = await containerListStats(undefined, ids, { signal: controller.signal });
@@ -679,6 +690,7 @@ const loadContainers = async (background = false, column?: any) => {
         if (!controller.signal.aborted) {
             loading.value = false;
         }
+        await statusRequest;
         if (requestController === controller) {
             requestController = undefined;
         }
@@ -687,157 +699,11 @@ const loadContainers = async (background = false, column?: any) => {
 
 const search = (column?: any) => loadContainers(false, column);
 
-const imageCheckUpdateStatus = ref<ContainerImageCheckUpdateStatus>();
-const imageCheckUpdateBusy = ref(false);
-let imageCheckUpdateTimer: ReturnType<typeof setTimeout> | undefined;
-let imageCheckUpdateGeneration = 0;
-let imageCheckUpdateActive = false;
-let imageCheckUpdateController: AbortController | undefined;
-const pauseImageCheckUpdatePolling = () => {
-    imageCheckUpdateGeneration++;
-    clearTimeout(imageCheckUpdateTimer);
-    imageCheckUpdateController?.abort();
-    imageCheckUpdateController = undefined;
+const searchWithStatus = (item: string) => {
+    activeTag.value = item;
+    paginationConfig.state = activeTag.value;
+    search();
 };
-const stopImageCheckUpdatePolling = () => {
-    imageCheckUpdateActive = false;
-    pauseImageCheckUpdatePolling();
-};
-const showImageCheckUpdateResult = (status: ContainerImageCheckUpdateStatus) => {
-    if (status.error) MsgWarning(status.error);
-    else {
-        const summary = i18n.global.t('container.imageCheckUpdateResult', { ...status });
-        if (status.failed) MsgWarning(summary);
-        else MsgSuccess(summary);
-    }
-};
-const refreshImageCheckUpdateStatus = async (generation: number) => {
-    if (!imageCheckUpdateActive || document.hidden || generation !== imageCheckUpdateGeneration) return;
-    const node = currentNode.value;
-    const controller = new AbortController();
-    imageCheckUpdateController = controller;
-    try {
-        const res = await getContainerImageCheckUpdateStatus(node, controller.signal);
-        if (generation !== imageCheckUpdateGeneration || node !== currentNode.value) return;
-        const previous = imageCheckUpdateStatus.value;
-        imageCheckUpdateStatus.value = res.data;
-        if (previous && res.data.finishedAt && previous.finishedAt !== res.data.finishedAt) {
-            await loadContainers();
-            if (generation !== imageCheckUpdateGeneration || node !== currentNode.value) return;
-            showImageCheckUpdateResult(res.data);
-        }
-    } catch {
-        // The HTTP layer displays errors. Retry on the next status poll.
-    } finally {
-        if (imageCheckUpdateController === controller) imageCheckUpdateController = undefined;
-        if (generation === imageCheckUpdateGeneration && imageCheckUpdateActive && !document.hidden) {
-            const interval = imageCheckUpdateStatus.value?.running ? 10000 : 60000;
-            imageCheckUpdateTimer = setTimeout(() => refreshImageCheckUpdateStatus(generation), interval);
-        }
-    }
-};
-const restartImageCheckUpdatePolling = () => {
-    pauseImageCheckUpdatePolling();
-    if (imageCheckUpdateActive && !document.hidden) void refreshImageCheckUpdateStatus(imageCheckUpdateGeneration);
-};
-const startImageCheckUpdatePolling = () => {
-    if (imageCheckUpdateActive) return;
-    imageCheckUpdateActive = true;
-    restartImageCheckUpdatePolling();
-};
-const onImageCheckUpdateCommand = async (command: string) => {
-    const node = currentNode.value;
-    const generation = imageCheckUpdateGeneration;
-    imageCheckUpdateBusy.value = true;
-    try {
-        const status = await getContainerImageCheckUpdateStatus(node);
-        if (generation !== imageCheckUpdateGeneration || node !== currentNode.value) return;
-        imageCheckUpdateStatus.value = status.data;
-        // Disabling an existing schedule must remain possible without a proxy.
-        const proxyStatus =
-            node === 'local' && (command === 'check' || !status.data.enabled) ? await getSettingBaseInfo() : undefined;
-        if (generation !== imageCheckUpdateGeneration || node !== currentNode.value) return;
-        if (proxyStatus && isRuntimeProxyRequired(proxyStatus.data)) {
-            await showImageProxyRequired('container.imageCheckUpdateProxyRequired', () => node === currentNode.value);
-            return;
-        }
-        const res =
-            command === 'check'
-                ? await runContainerImageCheckUpdate(node)
-                : await setContainerImageCheckUpdateSchedule(!imageCheckUpdateStatus.value?.enabled, node);
-        if (generation !== imageCheckUpdateGeneration || node !== currentNode.value) return;
-        imageCheckUpdateStatus.value = res.data;
-        if (command === 'check' && res.data.taskID) openTaskLog(res.data.taskID);
-        if (command === 'check' && !res.data.running) {
-            showImageCheckUpdateResult(res.data);
-            await loadContainers();
-        } else {
-            MsgSuccess(
-                i18n.global.t(
-                    command === 'check' ? 'container.imageCheckUpdateStarted' : 'commons.msg.operationSuccess',
-                ),
-            );
-        }
-        if (generation === imageCheckUpdateGeneration && node === currentNode.value) restartImageCheckUpdatePolling();
-    } catch {
-        // The HTTP layer reports failures; keep the last confirmed schedule state.
-    } finally {
-        if (node === currentNode.value) imageCheckUpdateBusy.value = false;
-    }
-};
-const heightDiff = ref(300);
-const baseHeightDiff = 300;
-let heightAdjustFrame = 0;
-
-const adjustTableHeight = () => {
-    cancelAnimationFrame(heightAdjustFrame);
-    heightAdjustFrame = requestAnimationFrame(() => {
-        if (viewMode.value !== 'table') return;
-        const tableEl = containerTableRef.value?.$el as HTMLElement | undefined;
-        const appMain = tableEl?.closest('.app-main') as HTMLElement | null;
-        if (!tableEl || !appMain) return;
-        const appStyle = getComputedStyle(appMain);
-        const appRect = appMain.getBoundingClientRect();
-        const tableContentTop =
-            tableEl.getBoundingClientRect().top - (appRect.top + appMain.clientTop) + appMain.scrollTop;
-        const available =
-            appMain.clientHeight -
-            parseFloat(appStyle.paddingTop || '0') -
-            parseFloat(appStyle.paddingBottom || '0') -
-            tableContentTop;
-        const cardBody = tableEl.closest('.el-card__body') as HTMLElement | null;
-        const cardInset = cardBody ? parseFloat(getComputedStyle(cardBody).paddingBottom || '0') + 1 : 0;
-        const overflow = tableEl.offsetHeight - (available - cardInset);
-        if (overflow > 1) {
-            heightDiff.value = Math.min(600, heightDiff.value + Math.ceil(overflow));
-        }
-    });
-};
-
-const resetTableHeight = () => {
-    heightDiff.value = baseHeightDiff;
-    nextTick(adjustTableHeight);
-};
-
-onMounted(() => {
-    nextTick(adjustTableHeight);
-    window.addEventListener('resize', resetTableHeight);
-});
-onActivated(() => nextTick(adjustTableHeight));
-onBeforeUnmount(() => window.removeEventListener('resize', resetTableHeight));
-watch([() => data.value.length, viewMode, isExist, isActive], () => nextTick(adjustTableHeight));
-
-onMounted(startImageCheckUpdatePolling);
-onMounted(() => document.addEventListener('visibilitychange', restartImageCheckUpdatePolling));
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', restartImageCheckUpdatePolling));
-onActivated(startImageCheckUpdatePolling);
-onBeforeUnmount(stopImageCheckUpdatePolling);
-onDeactivated(stopImageCheckUpdatePolling);
-watch(currentNode, () => {
-    imageCheckUpdateStatus.value = undefined;
-    imageCheckUpdateBusy.value = false;
-    restartImageCheckUpdatePolling();
-});
 
 const searchWithAppShow = (item: any) => {
     includeAppStore.value = item;
@@ -863,20 +729,16 @@ const changePinned = (row: any, isPinned: boolean) => {
 
 const refresh = () => loadContainers(true);
 
-const loadSize = async (row: any) => {
-    containerItemStats(row.containerID).then((res) => {
-        row.sizeRw = res.data.sizeRw || 0;
-        row.sizeRootFs = res.data.sizeRootFs || 0;
-        row.hasLoadSize = true;
-    });
-};
-
 const onContainerOperate = async (container: string) => {
     routerToNameWithQuery('ContainerCreate', { name: container });
 };
 
-const onCommandCreate = async () => {
-    routerToNameWithQuery('ContainerCreate', { command: '1' });
+const onBackup = (row: Container.ContainerInfo) => {
+    dialogBackupRef.value!.acceptParams({
+        type: 'container',
+        name: row.name,
+        detailName: '',
+    });
 };
 
 const uploadRef = ref();
@@ -888,6 +750,11 @@ const onImportCreate = () => {
         remark: '.tar.gz',
         node: currentNode.value,
     });
+};
+
+const dialogMonitorRef = ref();
+const onMonitor = (row: any) => {
+    dialogMonitorRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
 };
 
 const dialogTerminalRef = ref();
@@ -912,8 +779,14 @@ const onOpenFileBrowser = async (row: any) => {
 };
 
 const onInspect = async (row: any) => {
-    const res = await inspect({ id: row.containerID, type: 'container', detail: '' });
-    containerInspectRef.value!.acceptParams({ data: res.data, ports: row.ports });
+    containerDetailRef.value?.acceptParams({ name: row.name, containerID: row.containerID });
+};
+
+const onImageInspect = (name: string) => {
+    if (!name) {
+        return;
+    }
+    imageInspectRef.value?.acceptParams(name);
 };
 
 const onClean = () => {
@@ -921,43 +794,13 @@ const onClean = () => {
 };
 
 const checkStatus = (operation: string, row: Container.ContainerInfo | null) => {
-    let opList = row ? [row] : selects.value;
-    if (opList.length < 1) {
-        return true;
-    }
-    switch (operation) {
-        case 'start':
-            for (const item of opList) {
-                if (item.state === 'running') {
-                    return true;
-                }
-            }
-            return false;
-        case 'stop':
-            for (const item of opList) {
-                if (item.state === 'stopped' || item.state === 'exited') {
-                    return true;
-                }
-            }
-            return false;
-        case 'pause':
-            for (const item of opList) {
-                if (item.state === 'paused' || item.state === 'exited') {
-                    return true;
-                }
-            }
-            return false;
-        case 'unpause':
-            for (const item of opList) {
-                if (item.state !== 'paused') {
-                    return true;
-                }
-            }
-            return false;
-    }
+    return isContainerOperationDisabled(operation, row ? [row] : selects.value);
 };
-
 const onOperate = async (op: string, row: Container.ContainerInfo | null) => {
+    if (op === 'upgrade') {
+        dialogUpgradeRef.value.acceptParams(selects.value);
+        return;
+    }
     let opList = row ? [row] : selects.value;
     let msg = i18n.global.t('container.operatorHelper', [i18n.global.t('container.' + op)]);
     batchNames.value = [];
@@ -982,64 +825,6 @@ const onOperate = async (op: string, row: Container.ContainerInfo | null) => {
     });
 };
 
-const onBatchTrigger = (event: MouseEvent) => {
-    if (selects.value.length === 0) {
-        event.preventDefault();
-        event.stopPropagation();
-        MsgWarning('请先选择容器');
-    }
-};
-
-const onBatchRemove = () => {
-    if (selects.value.length === 0) {
-        MsgWarning('请先选择容器');
-        return;
-    }
-    onOperate('remove', null);
-};
-
-const onBatchCommand = (command: string) => {
-    const row = selects.value[0];
-    switch (command) {
-        case 'pause':
-        case 'restart':
-        case 'stop':
-        case 'remove':
-            onOperate(command, null);
-            break;
-        case 'commit':
-            if (row) {
-                dialogCommitRef.value!.acceptParams({ containerID: row.containerID, containerName: row.name });
-            }
-            break;
-        case 'inspect':
-            if (row) {
-                onInspect(row);
-            }
-            break;
-        case 'edit':
-            if (row) {
-                onContainerOperate(row.name);
-            }
-            break;
-        case 'log':
-            if (row) {
-                dialogContainerLogRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
-            }
-            break;
-        case 'terminal':
-            if (row) {
-                onTerminal(row);
-            }
-            break;
-        case 'dir':
-            if (row) {
-                onOpenFileBrowser(row);
-            }
-            break;
-    }
-};
-
 const onSubmitOperate = async () => {
     loading.value = true;
     let taskID = newUUID();
@@ -1059,7 +844,32 @@ const openTaskLog = (taskID: string) => {
     taskLogRef.value.openWithTaskID(taskID);
 };
 
+const { imageCheckUpdateStatus, imageCheckUpdateBusy, onImageCheckUpdateCommand } = useContainerImageCheckUpdate({
+    loadContainers,
+    openTaskLog,
+});
+
 const buttons = [
+    {
+        label: i18n.global.t('commons.operate.start'),
+        permission: true,
+        disabled: (row: Container.ContainerInfo) => {
+            return row.state === 'running';
+        },
+        click: (row: Container.ContainerInfo) => {
+            onOperate('start', row);
+        },
+    },
+    {
+        label: i18n.global.t('commons.operate.stop'),
+        permission: true,
+        disabled: (row: Container.ContainerInfo) => {
+            return row.state !== 'running';
+        },
+        click: (row: Container.ContainerInfo) => {
+            onOperate('stop', row);
+        },
+    },
     {
         label: i18n.global.t('menu.terminal'),
         disabled: (row: Container.ContainerInfo) => {
@@ -1076,212 +886,115 @@ const buttons = [
         },
     },
     {
-        label: i18n.global.t('commons.button.delete'),
+        label: i18n.global.t('commons.button.upgrade'),
         permission: true,
+        dot: (row: Container.ContainerInfo) => Boolean(row.hasUpdate),
         click: (row: Container.ContainerInfo) => {
-            onOperate('remove', row);
-        },
-        disabled: (row: any) => {
-            return checkStatus('remove', row);
+            dialogUpgradeRef.value!.acceptParams({
+                container: row.name,
+                image: row.imageName,
+                fromApp: row.isFromApp,
+                latestVersion: row.latestVersion,
+                hasUpdate: row.hasUpdate,
+            });
         },
     },
 ];
+
+const clearSelection = () => {
+    containerTableRef.value?.clearSelects();
+};
+
+const batchCommands = ['upgrade', 'remove'];
+
+const onBatchCommand = (command: string) => {
+    if (batchCommands.includes(command)) {
+        onOperate(command, null);
+        return;
+    }
+    const row = singleContainer.value;
+    if (!row) return;
+    switch (command) {
+        case 'terminal':
+            if (canTerminal.value) onTerminal(row);
+            break;
+        case 'log':
+            dialogContainerLogRef.value!.acceptParams({ containerID: row.containerID, container: row.name });
+            break;
+        case 'dir':
+            if (canDir.value) onOpenFileBrowser(row);
+            break;
+        case 'edit':
+            onContainerOperate(row.name);
+            break;
+        case 'backup':
+            onBackup(row);
+            break;
+        case 'monitor':
+            if (canMonitor.value) onMonitor(row);
+            break;
+        case 'makeImage':
+            dialogCommitRef.value!.acceptParams({ containerID: row.containerID, containerName: row.name });
+            break;
+    }
+};
 </script>
 
 <style scoped lang="scss">
-/* ---- dpanel-style container page ---- */
-:deep(.el-button) {
-    border-radius: 6px;
+.tagMargin {
+    margin-top: 2px;
 }
-
-.dp-breadcrumb {
+.container-port-list {
     display: flex;
-    align-items: center;
+    justify-content: flex-start;
     gap: 6px;
-    margin-bottom: 8px;
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
+    flex-wrap: wrap;
 }
-.dp-breadcrumb-sep {
-    color: var(--el-border-color);
+.container-port-empty {
+    min-height: 24px;
 }
-.dp-breadcrumb-current {
-    color: var(--el-text-color-regular);
-}
+.container-port-list {
+    width: 100%;
+    text-align: left;
 
-.dp-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.dp-title {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 32px;
-    color: var(--el-text-color-primary);
-}
-
-.dp-batch {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    margin-top: 12px;
-}
-.dp-batch-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-.dp-batch-row-head {
-    padding: 8px 12px;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 8px;
-}
-.dp-batch-row-body {
-    padding: 0 12px;
-}
-.dp-batch-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-.dp-batch-select-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    margin-right: 12px;
-}
-.dp-batch-badge {
-    position: absolute;
-    top: -10px;
-    right: -14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    font-size: 11px;
-    line-height: 16px;
-    color: #fff;
-    background: #ff4d4f;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #fafafa;
-}
-.dp-batch-trigger {
-    display: inline-flex;
-}
-.dp-batch-right {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.dp-batch-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    :deep(.el-input) {
-        width: 180px;
+    :deep(.el-button) {
+        max-width: calc(50% - 3px);
+        min-width: 0;
     }
-}
 
-.dp-table-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-}
+    :deep(.el-button > span) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 
-.dp-name-cell {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-width: 0;
-}
-.dp-desc-cell {
-    color: var(--el-text-color-regular);
-}
+    :deep(.el-button + .el-button) {
+        margin-left: 0;
+    }
 
-.dp-port-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-.dp-port-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 8px;
-    font-size: 12px;
-    line-height: 1;
-    color: #0958d9;
-    background: #e6f4ff;
-    border: 1px solid #91caff;
-    border-radius: 6px;
-    white-space: nowrap;
+    &:not(.is-card) {
+        flex-direction: column;
+        align-items: flex-start;
 
-    &.is-link {
-        cursor: pointer;
-
-        &:hover {
-            background: #bae0ff;
+        :deep(.el-button) {
+            max-width: 100%;
         }
     }
 }
-.dp-port-icon {
-    font-size: 12px;
+.tag-button {
+    margin-top: -5px;
+    margin-right: 10px;
+    &.no-active {
+        background: none;
+        border: none;
+    }
 }
-.dp-empty {
-    color: var(--el-text-color-placeholder);
-}
-
-/* AntD-like table look */
-:deep(.el-table) {
-    --el-table-border-color: #f0f0f0;
-    --el-table-header-bg-color: #fafafa;
-    --el-table-header-text-color: rgba(0, 0, 0, 0.88);
-    font-size: 13px;
-
-    th.el-table__cell {
-        font-weight: 600;
-        font-size: 13px;
-        background: #fafafa;
-    }
-
-    .el-table__row:hover > td.el-table__cell {
-        background: #fafafa;
-    }
-
-    .el-tag {
-        border-radius: 6px;
-    }
-
-    .el-tag--success {
-        --el-tag-bg-color: #f6ffed;
-        --el-tag-border-color: #b7eb8f;
-        --el-tag-text-color: #52c41a;
-    }
-
-    .el-tag--danger {
-        --el-tag-bg-color: #fff2f0;
-        --el-tag-border-color: #ffccc7;
-        --el-tag-text-color: #ff4d4f;
-    }
-
-    .el-tag--warning {
-        --el-tag-bg-color: #fffbe6;
-        --el-tag-border-color: #ffe58f;
-        --el-tag-text-color: #faad14;
-    }
+.button-cell {
+    width: 100%;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .container-pin-button {
     opacity: 0.72;
@@ -1302,5 +1015,21 @@ const buttons = [
         padding: 0;
         vertical-align: middle;
     }
+}
+.container-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+}
+.selection-left,
+.selection-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.container-batch-buttons {
+    margin-left: 8px;
 }
 </style>

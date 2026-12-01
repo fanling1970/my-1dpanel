@@ -248,6 +248,7 @@ func (b *BaseApi) GetLoginSetting(c *gin.Context) {
 		PanelName:          settingInfo.PanelName,
 		Theme:              settingInfo.Theme,
 		NeedCaptcha:        needCaptcha,
+		PanelTheme:         settingInfo.PanelTheme,
 	}
 	res.PasskeySetting = xpack.AuthProvider.PasskeyStatus(c)
 	helper.SuccessWithData(c, res)

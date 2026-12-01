@@ -90,6 +90,11 @@ html.dark {
     --panel-footer-bg: var(--panel-main-bg-color-9);
     --panel-footer-border: var(--panel-main-bg-color-7);
     --panel-text-color: var(--panel-main-bg-color-1);
+    --panel-project-bg-color: var(--panel-main-bg-color-9);
+    --panel-window-bg-color: transparent;
+    --panel-popup-bg-color: transparent;
+    --panel-link-text-color: #3d8eff;
+    --panel-menu-text-color: var(--panel-main-bg-color-2);
     --panel-menu-bg-color: var(--panel-main-bg-color-10);
     --panel-terminal-tag-bg-color: var(--panel-main-bg-color-10);
     --panel-terminal-tag-active-bg-color: var(--panel-main-bg-color-10);
@@ -377,13 +382,13 @@ html.dark {
         background-color: transparent;
     }
     .el-descriptions__label {
-        color: var(--el-color-primary) !important;
+        color: var(--panel-text-color) !important;
         margin-right: 16px;
     }
 
     .el-avatar {
         --el-avatar-bg-color: var(--panel-text-color-white) !important;
-        box-shadow: 0 0 4px rgba(22, 119, 255, 0.1);
+        box-shadow: 0 0 4px rgba(0, 94, 235, 0.1);
         border: 0.5px solid var(--panel-main-bg-color-7);
     }
     .el-drawer {
@@ -419,7 +424,7 @@ html.dark {
     .app-warn {
         span {
             &:nth-child(2) {
-                color: var(--panel-color-primary);
+                color: var(--panel-link-text-color);
 
                 &:hover {
                     color: var(--panel-color-primary-light-3);

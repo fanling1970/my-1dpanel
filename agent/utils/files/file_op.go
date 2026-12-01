@@ -181,26 +181,20 @@ func (f FileOp) DeleteFile(dst string) error {
 	return f.Fs.Remove(dst)
 }
 
-// CleanDir reports whether any entry was removed, including on partial failure.
-func (f FileOp) CleanDir(dst string) (bool, error) {
+func (f FileOp) CleanDir(dst string) error {
 	if IsProtected(dst) {
-		return false, buserr.New("ErrPathNotDelete")
+		return buserr.New("ErrPathNotDelete")
 	}
-	dir, err := f.Fs.Open(dst)
+	items, err := afero.ReadDir(f.Fs, dst)
 	if err != nil {
-		return false, err
+		return err
 	}
-	defer dir.Close()
-	names, err := dir.Readdirnames(-1)
-	if err != nil {
-		return false, err
-	}
-	for i, name := range names {
-		if err := f.Fs.RemoveAll(filepath.Join(dst, name)); err != nil {
-			return i > 0, err
+	for _, item := range items {
+		if err := f.Fs.RemoveAll(filepath.Join(dst, item.Name())); err != nil {
+			return err
 		}
 	}
-	return len(names) > 0, nil
+	return nil
 }
 
 func (f FileOp) RmRf(dst string) error {

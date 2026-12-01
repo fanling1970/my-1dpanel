@@ -9,92 +9,44 @@
         />
 
         <LayoutContent v-if="isExist" :title="$t('container.image', 2)" :class="{ mask: !isActive }">
-            <template #title>
-                <div class="dp-page">
-                    <div class="dp-breadcrumb">
-                        <span>{{ $t('menu.container', 2) }}</span>
-                        <span class="dp-breadcrumb-sep">/</span>
-                        <span class="dp-breadcrumb-current">镜像列表</span>
-                    </div>
-                    <div class="dp-header">
-                        <div class="dp-title">镜像列表</div>
-                    </div>
-                    <div class="dp-batch">
-                        <div class="dp-batch-row dp-batch-row-head">
-                            <div class="dp-batch-left">
-                                <el-button v-permission type="primary" @click="onOpenPull">
-                                    {{ $t('container.imagePull') }}
-                                </el-button>
-                                <el-button v-permission @click="remoteSearchRef.open()">
-                                    {{ $t('container.imageRemoteSearch') }}
-                                </el-button>
-                                <el-button v-permission @click="onOpenLoad">
-                                    {{ $t('container.importImage') }}
-                                </el-button>
-                                <el-button v-permission @click="onOpenBuild">
-                                    {{ $t('container.imageBuild') }}
-                                </el-button>
-                                <el-button v-permission @click="onOpenBuildCache()">
-                                    {{ $t('container.cleanBuildCache') }}
-                                </el-button>
-                                <el-button v-permission @click="onOpenPrune()">
-                                    {{ $t('container.imagePrune') }}
-                                </el-button>
-                            </div>
-                            <div class="dp-batch-right">
-                                <div class="dp-batch-search">
-                                    <el-input
-                                        v-model="paginationConfig.name"
-                                        clearable
-                                        placeholder="请输入"
-                                        @keyup.enter="search()"
-                                        @clear="search()"
-                                    />
-                                    <el-button type="primary" @click="search()">查询</el-button>
-                                    <el-button @click="onResetFilter">重置</el-button>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="dp-batch-row dp-batch-row-body">
-                            <div class="dp-batch-left">
-                                <div class="dp-batch-select-wrap">
-                                    <el-button @click="onCancelSelect">取消选择</el-button>
-                                    <span v-if="selects.length > 0" class="dp-batch-badge">
-                                        {{ selects.length }}
-                                    </span>
-                                </div>
-                                <el-button type="primary" plain>
-                                    批量操作
-                                    <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                                </el-button>
-                            </div>
-                            <div class="dp-batch-right">
-                                <el-button type="danger" :icon="DeleteIcon" @click="onBatchRemove">批量删除</el-button>
-                                <TableRefresh @search="search()" />
-                                <TableSetting title="image-refresh" @search="search()" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <template #leftToolBar>
+                <el-button v-permission type="primary" plain @click="onOpenPull">
+                    {{ $t('container.imagePull') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="remoteSearchRef.open()">
+                    {{ $t('container.imageRemoteSearch') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onOpenLoad">
+                    {{ $t('container.importImage') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onOpenBuild">
+                    {{ $t('container.imageBuild') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onOpenBuildCache()">
+                    {{ $t('container.cleanBuildCache') }}
+                </el-button>
+                <el-button v-permission type="primary" plain @click="onOpenPrune()">
+                    {{ $t('container.imagePrune') }}
+                </el-button>
+            </template>
+            <template #rightToolBar>
+                <TableSearch @search="search()" v-model:searchName="paginationConfig.name" />
+                <TableRefresh @search="search()" />
+                <TableSetting title="image-refresh" @search="search()" />
             </template>
             <template #main>
                 <ComplexTable
-                    ref="imageTableRef"
-                    row-key="id"
-                    :selection-context="() => [paginationConfig.name]"
                     :cache-pagination="false"
-                    v-model:selects="selects"
                     :pagination-config="paginationConfig"
                     :data="data"
                     @sort-change="search"
                     :columns="columns"
                     @search="search"
-                    :heightDiff="heightDiff"
+                    :heightDiff="300"
                 >
-                    <el-table-column type="selection" width="32" />
                     <el-table-column label="ID" prop="id" width="180">
                         <template #default="{ row }">
-                            <el-text type="primary" class="cursor-pointer" @click="onInspect(row.id)">
+                            <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
                                 {{ row.id.replaceAll('sha256:', '').substring(0, 12) }}
                             </el-text>
                             <div class="float-right">
@@ -126,7 +78,7 @@
                         :label="$t('container.tag')"
                         prop="tags"
                         sortable="custom"
-                        min-width="220"
+                        min-width="160"
                         :width="isMobile ? 400 : 'auto'"
                         fix
                     >
@@ -142,7 +94,7 @@
                             </el-tag>
                         </template>
                     </el-table-column>
-                    <el-table-column :label="$t('container.size')" prop="size" min-width="90" fix sortable="custom">
+                    <el-table-column :label="$t('container.size')" prop="size" min-width="60" fix sortable="custom">
                         <template #default="{ row }">
                             {{ computeSize2(row.size) }}
                         </template>
@@ -150,7 +102,7 @@
                     <el-table-column
                         sortable="custom"
                         prop="createdAt"
-                        min-width="170"
+                        min-width="80"
                         :label="$t('commons.table.date')"
                         :formatter="dateFormat"
                     />
@@ -164,7 +116,14 @@
             </template>
         </LayoutContent>
 
-        <CodemirrorDrawer ref="myDetail" />
+        <ImageInspectDialog
+            ref="imageDetailRef"
+            show-actions
+            @update="onDetailUpdate"
+            @push="onDetailPush"
+            @delete="onDetailDelete"
+            @retag="onDetailRetag"
+        />
         <DialogPro v-model="updateDialogVisible" :title="$t('commons.button.update')" @close="handleUpdateDialogClose">
             <el-form label-position="top">
                 <el-form-item :label="$t('container.tag')">
@@ -213,13 +172,12 @@
 <script lang="ts" setup>
 import { TABLE_TOOLTIP_OPTIONS } from '@/components/table/shared';
 import { useSearchState } from '@/utils/search-reset';
-import { toRef, reactive, ref, computed, watch, nextTick, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
+import { toRef, reactive, ref, computed, watch, onActivated, onDeactivated, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { computeSize2 } from '@/utils/size';
 import { Container } from '@/api/interface/container';
-import { ArrowDown, Delete as DeleteIcon } from '@element-plus/icons-vue';
 import Pull from '@/views/container/image/pull/index.vue';
 import RemoteSearch from '@/views/container/image/remote/index.vue';
 import Tag from '@/views/container/image/tag/index.vue';
@@ -230,13 +188,12 @@ import Build from '@/views/container/image/build/index.vue';
 import Delete from '@/views/container/image/delete/index.vue';
 import Prune from '@/views/container/image/prune/index.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
-import CodemirrorDrawer from '@/components/codemirror-pro/drawer.vue';
+import ImageInspectDialog from '@/views/container/container/image-inspect/index.vue';
 import TaskLog from '@/components/log/task/index.vue';
 import {
     searchImage,
     listImageRepo,
     imageRemove,
-    inspect,
     containerPrune,
     imagePull,
     loadDockerStatus,
@@ -244,9 +201,8 @@ import {
 import i18n from '@/lang';
 import { ElMessageBox } from 'element-plus';
 import { updateCommonDescription } from '@/api/modules/setting';
-import { MsgError, MsgSuccess, MsgWarning } from '@/utils/message';
+import { MsgError, MsgSuccess } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
-import { useFitTableHeight } from '@/views/container/use-fit-table-height';
 
 const { isMobile, currentNode, globalStore } = useGlobalStore();
 const route = useRoute();
@@ -257,9 +213,6 @@ const taskLogRef = ref();
 const loading = ref(false);
 
 const opRef = ref();
-const imageTableRef = ref();
-const selects = ref<any[]>([]);
-const { heightDiff, adjustTableHeight } = useFitTableHeight(imageTableRef);
 
 const data = ref();
 const names = ref();
@@ -286,7 +239,8 @@ const columns = ref([]);
 const isActive = ref(false);
 const isExist = ref(false);
 
-const myDetail = ref();
+const imageDetailRef = ref();
+const detailRow = ref<Container.ImageInfo>();
 const dialogPullRef = ref();
 const dialogTagRef = ref();
 const dialogPushRef = ref();
@@ -304,11 +258,6 @@ const updateCheckAll = computed(
 const updateIndeterminate = computed(
     () => updateSelectedTags.value.length > 0 && updateSelectedTags.value.length < updateTagOptions.value.length,
 );
-
-const onResetFilter = () => {
-    paginationConfig.name = '';
-    search();
-};
 
 const search = async (column?: any) => {
     if (!isActive.value || !isExist.value) {
@@ -365,7 +314,7 @@ const onDelete = (row: Container.ImageInfo) => {
     names.value = [row.id.replaceAll('sha256:', '').substring(0, 12)];
     opRef.value.acceptParams({
         title: i18n.global.t('commons.button.delete'),
-        names: row.tags?.length ? row.tags : names.value,
+        names: names.value,
         msg: i18n.global.t('commons.msg.operatorHelper', [
             i18n.global.t('container.image'),
             i18n.global.t('commons.button.delete'),
@@ -374,33 +323,6 @@ const onDelete = (row: Container.ImageInfo) => {
         params: null,
     });
 };
-
-const onCancelSelect = () => {
-    imageTableRef.value?.clearSelects();
-    selects.value = [];
-};
-
-const onBatchRemove = () => {
-    if (selects.value.length === 0) {
-        MsgWarning('请先选择镜像');
-        return;
-    }
-    names.value = selects.value.map((row: Container.ImageInfo) => row.id.replaceAll('sha256:', '').substring(0, 12));
-    opRef.value.acceptParams({
-        title: i18n.global.t('commons.button.delete'),
-        names: selects.value.map((row: Container.ImageInfo) =>
-            row.tags?.length ? row.tags.join(' ') : row.id.replaceAll('sha256:', '').substring(0, 12),
-        ),
-        msg: i18n.global.t('commons.msg.operatorHelper', [
-            i18n.global.t('container.image'),
-            i18n.global.t('commons.button.delete'),
-        ]),
-        api: null,
-        params: null,
-    });
-};
-
-watch([() => data.value?.length, isExist, isActive], () => nextTick(adjustTableHeight));
 
 const onSubmitDelete = async () => {
     loading.value = true;
@@ -433,15 +355,42 @@ const changePinned = (row: any, isPinned: boolean) => {
     });
 };
 
-const onInspect = async (id: string) => {
-    const res = await inspect({ id: id, type: 'image', detail: '' });
-    let detailInfo = JSON.stringify(JSON.parse(res.data), null, 2);
-    let param = {
-        header: i18n.global.t('commons.button.view'),
-        detailInfo: detailInfo,
-        mode: 'json',
-    };
-    myDetail.value!.acceptParams(param);
+const detailName = (row: Container.ImageInfo): string => {
+    const tags = normalizeImageTags(row.tags || []);
+    return tags.length ? tags[0] : row.name || row.id.replaceAll('sha256:', '').substring(0, 12);
+};
+
+const onInspect = (row: Container.ImageInfo) => {
+    detailRow.value = row;
+    imageDetailRef.value?.acceptParams(detailName(row));
+};
+
+const onDetailUpdate = () => {
+    if (detailRow.value) {
+        onUpdate(detailRow.value);
+    }
+};
+
+const onDetailPush = (tag: string) => {
+    dialogPushRef.value!.acceptParams({ repos: repos.value, tags: [tag] });
+};
+
+const onDetailDelete = (tag: string) => {
+    if (!detailRow.value) {
+        return;
+    }
+    dialogDeleteRef.value!.acceptParams({ id: detailRow.value.id, isUsed: detailRow.value.isUsed, tags: [tag] });
+};
+
+const onDetailRetag = () => {
+    if (!detailRow.value) {
+        return;
+    }
+    dialogTagRef.value!.acceptParams({
+        repos: repos.value,
+        imageID: detailRow.value.id,
+        tags: detailRow.value.tags,
+    });
 };
 
 const remoteSearchRef = ref();
@@ -642,6 +591,12 @@ const submitUpdateSelection = async () => {
 
 const buttons = [
     {
+        label: i18n.global.t('commons.button.view'),
+        click: (row: Container.ImageInfo) => {
+            onInspect(row);
+        },
+    },
+    {
         label: i18n.global.t('container.push'),
         permission: true,
         click: (row: Container.ImageInfo) => {
@@ -702,153 +657,6 @@ const buttons = [
 </script>
 
 <style scoped lang="scss">
-/* ---- dpanel-style image page ---- */
-:deep(.el-button) {
-    border-radius: 6px;
-}
-
-.dp-breadcrumb {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 8px;
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
-}
-.dp-breadcrumb-sep {
-    color: var(--el-border-color);
-}
-.dp-breadcrumb-current {
-    color: var(--el-text-color-regular);
-}
-
-.dp-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.dp-title {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 32px;
-    color: var(--el-text-color-primary);
-}
-.dp-batch {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    margin-top: 12px;
-}
-.dp-batch-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-.dp-batch-row-head {
-    padding: 8px 12px;
-    background: #fafafa;
-    border: 1px solid #f0f0f0;
-    border-radius: 8px;
-}
-.dp-batch-row-body {
-    padding: 0 12px;
-}
-.dp-batch-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-}
-.dp-batch-select-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    margin-right: 12px;
-}
-.dp-batch-badge {
-    position: absolute;
-    top: -10px;
-    right: -14px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    font-size: 11px;
-    line-height: 16px;
-    color: #fff;
-    background: #ff4d4f;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #fafafa;
-}
-.dp-batch-right {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.dp-batch-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-
-    :deep(.el-input) {
-        width: 180px;
-    }
-}
-
-.dp-table-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-}
-
-/* AntD-like table look */
-:deep(.el-table) {
-    --el-table-border-color: #f0f0f0;
-    --el-table-header-bg-color: #fafafa;
-    --el-table-header-text-color: rgba(0, 0, 0, 0.88);
-    font-size: 13px;
-
-    th.el-table__cell {
-        font-weight: 600;
-        font-size: 13px;
-        background: #fafafa;
-    }
-
-    .el-table__row:hover > td.el-table__cell {
-        background: #fafafa;
-    }
-
-    .el-tag {
-        border-radius: 6px;
-    }
-
-    .el-tag--success {
-        --el-tag-bg-color: #f6ffed;
-        --el-tag-border-color: #b7eb8f;
-        --el-tag-text-color: #52c41a;
-    }
-
-    .el-tag--danger {
-        --el-tag-bg-color: #fff2f0;
-        --el-tag-border-color: #ffccc7;
-        --el-tag-text-color: #ff4d4f;
-    }
-
-    .el-tag--warning {
-        --el-tag-bg-color: #fffbe6;
-        --el-tag-border-color: #ffe58f;
-        --el-tag-text-color: #faad14;
-    }
-}
-
 .image-pin-button {
     opacity: 0.72;
     transition: opacity 0.2s;
@@ -865,5 +673,10 @@ const buttons = [
         padding: 0;
         vertical-align: middle;
     }
+}
+
+// 与容器列表正文（14px）对齐：标签列、状态列均由 el-tag 渲染，Element Plus 默认 12px
+:deep(.el-table .el-tag) {
+    font-size: 14px;
 }
 </style>

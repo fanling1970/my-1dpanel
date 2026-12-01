@@ -1,0 +1,17 @@
+# DPanel 容器面板侧车（仅容器管理，不占 80/443）
+# 与 1Panel 共用同一个 docker.sock，Docker API 支持多客户端并发，不会抢占
+services:
+  dpanel:
+    image: dpanel/dpanel:lite
+    container_name: dpanel
+    restart: always
+    ports:
+      # 默认只监听本机，避免把"无需登录的 dpanel 初始化页"暴露到公网
+      - "127.0.0.1:8807:8080"
+    environment:
+      APP_NAME: dpanel
+      TZ: Asia/Shanghai
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # dpanel 自身数据（账号、compose 记录、模板），与 1Panel 的 /opt/1panel 完全分离
+      - /home/dpanel:/dpanel

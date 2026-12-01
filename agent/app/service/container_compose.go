@@ -59,9 +59,11 @@ func (u *ContainerService) PageCompose(req dto.SearchWithPage) (int64, interface
 
 	composeRecords, _ := composeRepo.ListRecord()
 	pinnedByName := make(map[string]bool, len(composeRecords))
+	descriptionByName := make(map[string]string, len(composeRecords))
 	composeCreatedByLocal := make([]model.Compose, 0, len(composeRecords))
 	for _, record := range composeRecords {
 		pinnedByName[record.Name] = record.IsPinned
+		descriptionByName[record.Name] = record.Description
 		if len(record.Path) != 0 {
 			composeCreatedByLocal = append(composeCreatedByLocal, record)
 		}
@@ -71,6 +73,7 @@ func (u *ContainerService) PageCompose(req dto.SearchWithPage) (int64, interface
 		composeItemLocal := dto.ComposeInfo{
 			ContainerCount: 0,
 			CreatedAt:      localItem.CreatedAt.Format(constant.DateTimeLayout),
+			Description:    localItem.Description,
 			ConfigFile:     localItem.Path,
 			Workdir:        filepath.Dir(primaryComposePath(localItem.Path)),
 		}
@@ -146,6 +149,7 @@ func (u *ContainerService) PageCompose(req dto.SearchWithPage) (int64, interface
 		value.Path = strings.Join(composeFiles, ",")
 		value.ComposeFileExists = err == nil && composeFileExists(composeFiles)
 		value.IsPinned = pinnedByName[key]
+		value.Description = descriptionByName[key]
 		records = append(records, value)
 	}
 	if len(req.Info) != 0 {
@@ -228,8 +232,11 @@ func (u *ContainerService) CreateCompose(req dto.ComposeCreate) error {
 	}
 	req.Name = projectName
 	recordName := strings.ToLower(req.Name)
-	if err := saveComposeRecord(recordName, req.Path); err != nil {
+	if err := saveComposeRecord(recordName, req.Path, req.Description); err != nil {
 		return fmt.Errorf("save compose record failed, err: %v", err)
+	}
+	if req.OnlySave {
+		return nil
 	}
 	taskItem, err := task.NewTaskWithOps(req.Name, task.TaskCreate, task.TaskScopeCompose, req.TaskID, 1)
 	if err != nil {
@@ -247,15 +254,33 @@ func (u *ContainerService) CreateCompose(req dto.ComposeCreate) error {
 	return nil
 }
 
-func saveComposeRecord(name, composePath string) error {
+func saveComposeRecord(name, composePath, description string) error {
 	record, err := composeRepo.GetRecord(repo.WithByName(name))
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
 	if record.ID == 0 {
-		return composeRepo.CreateRecord(&model.Compose{Name: name, Path: composePath})
+		return composeRepo.CreateRecord(&model.Compose{Name: name, Path: composePath, Description: description})
 	}
-	return composeRepo.UpdateRecord(name, map[string]interface{}{"path": composePath})
+	fields := map[string]interface{}{"path": composePath}
+	if description != "" {
+		fields["description"] = description
+	}
+	return composeRepo.UpdateRecord(name, fields)
+}
+
+func updateComposeRecordDescription(name, description string) error {
+	record, err := composeRepo.GetRecord(repo.WithByName(name))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) || record.ID == 0 {
+			return nil
+		}
+		return err
+	}
+	if record.ID == 0 {
+		return nil
+	}
+	return composeRepo.UpdateRecord(name, map[string]interface{}{"description": description})
 }
 
 func checkComposeRecordName(name string) error {
@@ -539,6 +564,11 @@ func (u *ContainerService) ComposeUpdate(req dto.ComposeUpdate) error {
 	if cmd.CheckIllegal(req.Name, req.Path) {
 		return buserr.New("ErrCmdIllegal")
 	}
+	if req.Description != "" {
+		if err := updateComposeRecordDescription(req.Name, req.Description); err != nil {
+			return fmt.Errorf("update compose record description failed, err: %v", err)
+		}
+	}
 	taskItem, err := task.NewTaskWithOps(req.Name, task.TaskUpdate, task.TaskScopeCompose, req.TaskID, 1)
 	if err != nil {
 		global.LOG.Errorf("new task for update compose failed, err: %v", err)
@@ -562,6 +592,9 @@ func (u *ContainerService) ComposeUpdate(req dto.ComposeUpdate) error {
 			global.LOG.Infof("docker-compose.yml %s has been replaced, now start to docker-compose restart", req.DetailPath)
 			if err := newComposeEnv(primaryComposePath(req.Path), req.Env); err != nil {
 				return err
+			}
+			if req.OnlySave {
+				return nil
 			}
 
 			if err := compose.UpWithTask(req.Path, t, req.ForcePull, req.Name); err != nil {

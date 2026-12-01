@@ -41,7 +41,7 @@ func (u *ContainerService) ContainerUpdate(req dto.ContainerOperate) error {
 		defer client.Close()
 		taskItem.AddSubTask(i18n.GetWithName("ContainerImagePull", req.Image), func(t *task.Task) error {
 			if !checkImageExist(client, req.Image) || req.ForcePull {
-				if err := pullImages(taskItem, client, req.Image); err != nil {
+				if err := pullContainerImage(taskItem, client, req.Image); err != nil {
 					if !req.ForcePull {
 						return err
 					}
@@ -112,7 +112,7 @@ func (u *ContainerService) ContainerUpgrade(req dto.ContainerUpgrade) error {
 		defer cancel()
 		taskItem.LogStart(i18n.GetWithName("ContainerImagePull", req.Image))
 		if req.ForcePull || !checkImageExistContext(ctx, client, req.Image) {
-			if err := pullImagesContext(ctx, taskItem, client, req.Image); err != nil {
+			if err := pullContainerImageContext(ctx, taskItem, client, req.Image); err != nil {
 				return fmt.Errorf("pull image %s failed: %w", req.Image, err)
 			}
 		}

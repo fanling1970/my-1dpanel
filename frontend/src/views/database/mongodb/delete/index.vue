@@ -23,19 +23,18 @@
             </el-form-item>
         </el-form>
         <template #footer>
-            <DeleteConfirmFooter v-model="deleteInfo" :confirmation-text="dbName" :disabled="loading">
+            <span class="dialog-footer">
                 <el-button :disabled="loading" @click="open = false">
                     {{ $t('commons.button.cancel') }}
                 </el-button>
                 <el-button :disabled="deleteInfo != dbName || loading" type="primary" @click="submit">
                     {{ $t('commons.button.confirm') }}
                 </el-button>
-            </DeleteConfirmFooter>
+            </span>
         </template>
     </DialogPro>
 </template>
 <script lang="ts" setup>
-import DeleteConfirmFooter from '@/components/delete-confirm-footer/index.vue';
 import { FormInstance } from 'element-plus';
 import { ref } from 'vue';
 import i18n from '@/lang';

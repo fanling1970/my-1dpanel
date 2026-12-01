@@ -31,29 +31,19 @@ func NewLocal(command []string, containerName, username, password, database stri
 }
 
 func (r *Local) Create(info CreateInfo) error {
-	if err := r.ExecSQL("CREATE DATABASE "+QuoteIdentifier(info.Name), info.Timeout); err != nil {
+	createSql := fmt.Sprintf("CREATE DATABASE \"%s\"", info.Name)
+	if err := r.ExecSQL(createSql, info.Timeout); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already exists") {
 			return buserr.New("ErrDatabaseIsExist")
 		}
 		return err
 	}
-	if info.Username == "" {
-		return nil
-	}
-	var err error
-	if info.ExistingUser {
-		if !info.SuperUser {
-			err = GrantUser(r, info.Name, info.Username, false)
-		}
-	} else {
-		err = r.CreateUser(info, false)
-	}
-	if err != nil {
-		if cleanupErr := r.ExecSQL("DROP DATABASE "+QuoteIdentifier(info.Name), info.Timeout); cleanupErr != nil {
-			return fmt.Errorf("%w; cleanup database: %v", err, cleanupErr)
-		}
+
+	if err := r.CreateUser(info, true); err != nil {
+		_ = r.ExecSQL(fmt.Sprintf("DROP DATABASE \"%s\"", info.Name), info.Timeout)
 		return err
 	}
+
 	return nil
 }
 
@@ -62,29 +52,47 @@ func (r *Local) ChangePrivileges(info Privileges) error {
 	if !info.SuperUser {
 		super = "NOSUPERUSER"
 	}
-	changeSql := "ALTER USER " + QuoteIdentifier(info.Username) + " WITH " + super
+	changeSql := fmt.Sprintf("ALTER USER \"%s\" WITH %s", info.Username, super)
 	return r.ExecSQL(changeSql, info.Timeout)
 }
 
 func (r *Local) CreateUser(info CreateInfo, withDeleteDB bool) error {
-	privileges := "NOSUPERUSER"
-	if info.SuperUser {
-		privileges = "SUPERUSER"
-	}
-	statement := "CREATE USER " + QuoteIdentifier(info.Username) + " WITH " + privileges + " PASSWORD " + QuoteLiteral(info.Password)
-	if err := r.ExecSQL(statement, info.Timeout); err != nil {
+	createSql := fmt.Sprintf("CREATE USER \"%s\" WITH PASSWORD '%s'", info.Username, info.Password)
+	if err := r.ExecSQL(createSql, info.Timeout); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already exists") {
 			return buserr.New("ErrUserIsExist")
 		}
+		if withDeleteDB {
+			_ = r.Delete(DeleteInfo{
+				Name:        info.Name,
+				Username:    info.Username,
+				ForceDelete: true,
+				Timeout:     300})
+		}
 		return err
 	}
-	if info.Name != "" && !info.SuperUser {
-		if err := GrantUser(r, info.Name, info.Username, false); err != nil {
-			if cleanupErr := r.ExecSQL("DROP USER "+QuoteIdentifier(info.Username), info.Timeout); cleanupErr != nil {
-				return fmt.Errorf("%w; cleanup user: %v", err, cleanupErr)
+	if info.SuperUser {
+		if err := r.ChangePrivileges(Privileges{SuperUser: true, Username: info.Username, Timeout: info.Timeout}); err != nil {
+			if withDeleteDB {
+				_ = r.Delete(DeleteInfo{
+					Name:        info.Name,
+					Username:    info.Username,
+					ForceDelete: true,
+					Timeout:     300})
 			}
 			return err
 		}
+	}
+	grantStr := fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE \"%s\" TO \"%s\"", info.Name, info.Username)
+	if err := r.ExecSQL(grantStr, info.Timeout); err != nil {
+		if withDeleteDB {
+			_ = r.Delete(DeleteInfo{
+				Name:        info.Name,
+				Username:    info.Username,
+				ForceDelete: true,
+				Timeout:     300})
+		}
+		return err
 	}
 	return nil
 }
@@ -98,15 +106,12 @@ func (r *Local) Delete(info DeleteInfo) error {
 		if inUse && !info.ForceDelete {
 			return buserr.WithDetail("ErrInUsed", info.Name, nil)
 		}
-		dropSql := "DROP DATABASE " + QuoteIdentifier(info.Name)
+		dropSql := fmt.Sprintf("DROP DATABASE \"%s\"", info.Name)
 		if err := r.ExecSQL(dropSql, info.Timeout); err != nil && !info.ForceDelete {
 			return fmt.Errorf("drop database failed, err: %v", err)
 		}
 	}
-	if info.Username == "" {
-		return nil
-	}
-	dropSql := "DROP USER " + QuoteIdentifier(info.Username)
+	dropSql := fmt.Sprintf("DROP USER \"%s\"", info.Username)
 	if err := r.ExecSQL(dropSql, info.Timeout); err != nil && !info.ForceDelete {
 		return fmt.Errorf("drop user failed, err: %v", err)
 	}
@@ -114,7 +119,7 @@ func (r *Local) Delete(info DeleteInfo) error {
 }
 
 func (r *Local) ChangePassword(info PasswordChangeInfo) error {
-	changeSql := "ALTER USER " + QuoteIdentifier(info.Username) + " WITH PASSWORD " + QuoteLiteral(info.Password)
+	changeSql := fmt.Sprintf("ALTER USER \"%s\" WITH PASSWORD '%s'", info.Username, info.Password)
 	if err := r.ExecSQL(changeSql, info.Timeout); err != nil {
 		return err
 	}
@@ -133,7 +138,7 @@ func (r *Local) Backup(info BackupInfo) error {
 
 	cmdMgr := cmd.NewCommandMgr()
 	if _, err := cmdMgr.RunPipeToFile(path.Join(info.TargetDir, info.FileName),
-		cmd.PipeCommand{Name: "docker", Args: []string{"exec", "-i", "-e", "PGPASSWORD=" + r.Password, r.ContainerName, "pg_dump", "-F", "c", "-U", r.Username, "-d", databaseConnectionString(info.Name)}},
+		cmd.PipeCommand{Name: "docker", Args: []string{"exec", "-i", "-e", "PGPASSWORD=" + r.Password, r.ContainerName, "pg_dump", "-F", "c", "-U", r.Username, "-d", info.Name}},
 		cmd.PipeCommand{Name: "gzip", Args: []string{"-cf"}},
 	); err != nil {
 		return fmt.Errorf("handle backup database failed, err: %v", err)
@@ -146,7 +151,7 @@ func (r *Local) Recover(info RecoverInfo) error {
 	defer fi.Close()
 
 	cmd := exec.Command("docker", "exec", "-i", "-e", "PGPASSWORD="+r.Password, r.ContainerName,
-		"pg_restore", "-F", "c", "-c", "--if-exists", "--no-owner", "-U", r.Username, "-d", databaseConnectionString(info.Name),
+		"pg_restore", "-F", "c", "-c", "--if-exists", "--no-owner", "-U", r.Username, "-d", info.Name,
 	)
 	if strings.HasSuffix(info.SourceFile, ".gz") {
 		gzipFile, err := os.Open(info.SourceFile)

@@ -17,7 +17,7 @@
                     <el-button
                         v-permission="'mcp_access_manage'"
                         type="primary"
-                        :disabled="credentialsUnavailable || !catalogAvailable || !tools.length || !nodes.length"
+                        :disabled="!serviceReady || !catalogAvailable || !tools.length || !nodes.length"
                         @click="editor?.open()"
                     >
                         {{ $t('panelMCP.create') }}
@@ -31,7 +31,7 @@
             <template v-if="!showInstallEmpty" #main>
                 <div class="relative min-w-0">
                     <el-card
-                        v-if="serviceChecked && !serviceReady && !serviceStopped"
+                        v-if="serviceChecked && !serviceReady"
                         :class="credentialTableMasked ? 'mask-prompt mcp-service-prompt' : '!mb-4'"
                         role="status"
                     >
@@ -72,7 +72,7 @@
                     </el-card>
                     <div :class="{ mask: credentialTableMasked }" :inert="credentialTableMasked">
                         <el-alert
-                            v-if="canLoadCatalog && !catalogAvailable && !catalogLoading"
+                            v-if="serviceReady && !catalogAvailable && !catalogLoading"
                             :title="$t('panelMCP.catalogUnavailable')"
                             type="warning"
                             :closable="false"
@@ -83,7 +83,7 @@
                             </el-button>
                         </el-alert>
                         <el-alert
-                            v-else-if="canLoadCatalog && catalogAvailable && !tools.length"
+                            v-else-if="serviceReady && catalogAvailable && !tools.length"
                             :title="$t('panelMCP.catalogEmpty')"
                             type="info"
                             :closable="false"
@@ -469,8 +469,6 @@ const serviceReady = computed(
         serviceStatus.value.status === 'running' &&
         serviceStatus.value.ready,
 );
-const serviceStopped = computed(() => !!serviceStatus.value?.installed && serviceStatus.value.status === 'stopped');
-const canLoadCatalog = computed(() => serviceReady.value || serviceStopped.value);
 const credentialsUnavailable = computed(() => serviceChecked.value && !serviceStatus.value?.installed);
 const canInstallService = computed(
     () =>
@@ -496,15 +494,15 @@ const servicePrompt = computed(() => {
     return i18n.global.t('panelMCP.serviceUnhealthy');
 });
 const updateServiceStatus = (value: PanelMCP.ServiceStatus | undefined) => {
-    const couldLoadCatalog = canLoadCatalog.value;
+    const wasReady = serviceReady.value;
     serviceStatus.value = value;
     serviceChecked.value = true;
     if (value?.status !== 'unsupported') dockerStatus.value = undefined;
-    if (!canLoadCatalog.value) {
+    if (!serviceReady.value) {
         catalogVersion++;
         catalogAvailable.value = false;
         catalogLoading.value = false;
-    } else if (!couldLoadCatalog) {
+    } else if (!wasReady) {
         void loadCatalog();
     }
 };
@@ -558,7 +556,7 @@ const showInstallEmpty = computed(
 );
 const pageLoading = computed(() => !serviceChecked.value || (loading.value && !showInstallEmpty.value));
 const credentialTableMasked = computed(
-    () => credentialsUnavailable.value || (!serviceReady.value && !serviceStopped.value && !hasStoredCredentials.value),
+    () => credentialsUnavailable.value || (!serviceReady.value && !hasStoredCredentials.value),
 );
 const clientConfig = computed(() =>
     !connectionVisible.value || (detail.value && !connectionToken.value)
@@ -669,7 +667,7 @@ const loadCatalog = async () => {
 };
 const refresh = () => {
     void search();
-    if (canLoadCatalog.value) void loadCatalog();
+    if (serviceReady.value) void loadCatalog();
 };
 const showConnection = (entry?: PanelMCP.Credential) => {
     if (credentialsUnavailable.value) return;

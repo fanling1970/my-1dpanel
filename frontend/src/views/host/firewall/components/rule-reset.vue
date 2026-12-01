@@ -33,18 +33,15 @@
             </div>
         </template>
         <template #footer>
-            <DeleteConfirmFooter v-model="confirmation" :confirmation-text="provider" :disabled="false">
-                <el-button @click="visible = false">{{ $t('commons.button.cancel') }}</el-button>
-                <el-button type="primary" :disabled="confirmation !== provider" @click="submit">
-                    {{ $t('commons.button.reset') }}
-                </el-button>
-            </DeleteConfirmFooter>
+            <el-button @click="visible = false">{{ $t('commons.button.cancel') }}</el-button>
+            <el-button type="primary" :disabled="confirmation !== provider" @click="submit">
+                {{ $t('commons.button.reset') }}
+            </el-button>
         </template>
     </DialogPro>
 </template>
 
 <script setup lang="ts">
-import DeleteConfirmFooter from '@/components/delete-confirm-footer/index.vue';
 import { ref } from 'vue';
 import DialogPro from '@/components/dialog-pro/index.vue';
 

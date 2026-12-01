@@ -163,23 +163,16 @@
                         </template>
                     </el-table-column>
                     <el-table-column
-                        :label="$t('cronjob.retainCopies')"
-                        :min-width="120"
-                        prop="retainCopies"
+                        :label="$t('cronjob.execContainer')"
+                        :min-width="140"
+                        prop="containerTargetName"
                         card-type="content"
+                        show-overflow-tooltip
                     >
                         <template #default="{ row }">
-                            <el-button
-                                v-permission
-                                v-node-admin
-                                v-if="hasBackup(row.type)"
-                                @click="loadBackups(row)"
-                                plain
-                                size="small"
-                            >
-                                {{ row.retainCopies }}{{ $t('cronjob.retainCopiesUnit') }}
-                            </el-button>
-                            <span v-else>{{ row.retainCopies }}</span>
+                            <span v-if="row.type === 'container'">
+                                {{ row.containerTargetName }} / {{ containerOperationLabel(row.containerOperation) }}
+                            </span>
                         </template>
                     </el-table-column>
                     <el-table-column
@@ -197,25 +190,15 @@
                             {{ row.lastRecordTime }}
                         </template>
                     </el-table-column>
-                    <el-table-column :min-width="120" :label="$t('setting.backupAccount')" card-type="content-full">
+                    <el-table-column
+                        :label="$t('cronjob.nextTime')"
+                        :min-width="150"
+                        show-overflow-tooltip
+                        prop="nextTime"
+                        card-type="description"
+                    >
                         <template #default="{ row }">
-                            <span v-if="!hasBackup(row.type)">-</span>
-                            <div v-else>
-                                <el-button plain size="small" v-if="row.downloadAccount">
-                                    {{
-                                        row.downloadAccount === 'localhost' ? $t('setting.LOCAL') : row.downloadAccount
-                                    }}
-                                </el-button>
-                                <span v-else>-</span>
-                                <el-button
-                                    v-if="row.sourceAccounts?.length > 1"
-                                    plain
-                                    size="small"
-                                    @click="openBackupAccounts(row)"
-                                >
-                                    +{{ row.sourceAccounts.length - 1 }}
-                                </el-button>
-                            </div>
+                            {{ row.nextTime || '-' }}
                         </template>
                     </el-table-column>
                     <fu-table-operations
@@ -253,20 +236,12 @@
         <GroupDialog @search="loadGroups" ref="dialogGroupRef" />
         <Records @search="search" ref="dialogRecordRef" />
         <Import @search="search" ref="dialogImportRef" />
-        <Backups @search="search" ref="dialogBackupRef" />
-        <el-dialog v-model="backupAccountsVisible" :title="$t('setting.backupAccount')" width="400px">
-            <div v-for="account in backupAccounts" :key="account" class="mb-2">
-                {{ account === 'localhost' ? $t('setting.LOCAL') : account }}
-                <el-icon v-if="account === downloadAccount" size="12" class="relative top-px left-1"><Star /></el-icon>
-            </div>
-        </el-dialog>
     </div>
 </template>
 
 <script lang="ts" setup>
 import { useSearchState } from '@/utils/search-reset';
 import Records from '@/views/cronjob/cronjob/record/index.vue';
-import Backups from '@/views/cronjob/cronjob/backup/index.vue';
 import Import from '@/views/cronjob/cronjob/import/index.vue';
 import { toRef, onMounted, ref, toRefs } from 'vue';
 import {
@@ -282,7 +257,7 @@ import { Cronjob } from '@/api/interface/cronjob';
 import GroupDialog from '@/components/group/index.vue';
 import { ElMessageBox } from 'element-plus';
 import { MsgSuccess } from '@/utils/message';
-import { hasBackup, transSpecToStr } from './helper';
+import { hasBackup, transSpecToStr, containerOperationOptions } from './helper';
 import { getCurrentDateFormatted } from '@/utils/date';
 import { getGroupList } from '@/api/modules/group';
 import { routerToNameWithQuery } from '@/utils/router';
@@ -329,6 +304,10 @@ useSearchState(
     { onRevisit: () => search() },
 );
 
+const containerOperationLabel = (operation: string) => {
+    return containerOperationOptions.find((item) => item.value === operation)?.label || operation;
+};
+
 const search = async (column?: any) => {
     if (column) {
         paginationConfig.orderBy = column.order ? column.prop : 'createdAt';
@@ -360,10 +339,6 @@ const search = async (column?: any) => {
 };
 
 const dialogRecordRef = ref();
-const dialogBackupRef = ref();
-const backupAccountsVisible = ref(false);
-const backupAccounts = ref<string[]>([]);
-const downloadAccount = ref('');
 
 const onOpenDialog = async (id: string) => {
     routerToNameWithQuery('CronjobOperate', { id: id });
@@ -525,16 +500,6 @@ const onBatchChangeStatus = async (status: string) => {
         MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
         search();
     });
-};
-
-const loadBackups = async (row: any) => {
-    dialogBackupRef.value!.acceptParams({ cronjobID: row.id, cronjob: row.name });
-};
-
-const openBackupAccounts = (row: Cronjob.CronjobInfo) => {
-    backupAccounts.value = row.sourceAccounts || [];
-    downloadAccount.value = row.downloadAccount;
-    backupAccountsVisible.value = true;
 };
 
 const onHandle = async (row: Cronjob.CronjobInfo) => {

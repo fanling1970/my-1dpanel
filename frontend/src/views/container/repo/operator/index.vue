@@ -42,14 +42,42 @@
                 <el-input
                     clearable
                     v-model.trim="dialogData.rowData!.downloadUrl"
+                    :disabled="isBuiltin"
                     :placeholder="'172.16.10.10:8081'"
                 ></el-input>
                 <span v-if="dialogData.rowData!.downloadUrl" class="input-help">
                     Pull example: docker pull {{ dialogData.rowData!.downloadUrl }}/nginx
                 </span>
             </el-form-item>
+            <el-form-item :label="$t('container.accelerateUrl')" prop="accelerateUrl">
+                <el-input
+                    type="textarea"
+                    :rows="4"
+                    v-model="dialogData.rowData!.accelerateUrl"
+                    :placeholder="$t('container.accelerateUrlPlaceholder')"
+                ></el-input>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <el-button size="small" plain :loading="testingSpeed" @click="onTestSpeed">
+                        {{ $t('container.speedTest') }}
+                    </el-button>
+                    <el-button class="ml-2" size="small" link type="primary" :loading="testingSpeed" @click="onAutoSelect">
+                        {{ $t('container.autoSelectFastest') }}
+                    </el-button>
+                    <el-tag
+                        v-for="item in speedResults"
+                        :key="item.url"
+                        :type="item.error ? 'danger' : 'success'"
+                        size="small"
+                    >
+                        {{ item.url }} {{ item.error ? item.error : item.delay + 'ms' }}
+                    </el-tag>
+                </div>
+                <span class="input-help">
+                    {{ $t('container.accelerateUrlHelper') }}
+                </span>
+            </el-form-item>
             <el-form-item :label="$t('commons.table.protocol')" prop="protocol">
-                <el-radio-group v-model="dialogData.rowData!.protocol">
+                <el-radio-group v-model="dialogData.rowData!.protocol" :disabled="isBuiltin">
                     <el-radio label="http">http</el-radio>
                     <el-radio label="https">https</el-radio>
                 </el-radio-group>
@@ -75,12 +103,12 @@
 </template>
 
 <script lang="ts" setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { Rules } from '@/global/form-rules';
 import i18n from '@/lang';
 import { ElForm } from 'element-plus';
 import { Container } from '@/api/interface/container';
-import { createImageRepo, updateImageRepo } from '@/api/modules/container';
+import { createImageRepo, testImageRepoSpeed, updateImageRepo } from '@/api/modules/container';
 import { MsgSuccess } from '@/utils/message';
 
 const loading = ref(false);
@@ -103,8 +131,53 @@ const acceptParams = (params: DialogProps): void => {
     dialogData.value = params;
     oldUrl.value = params.rowData.downloadUrl;
     oldProto.value = params.rowData.protocol;
+    speedResults.value = [];
     title.value = i18n.global.t('commons.button.' + dialogData.value.title);
     drawerVisible.value = true;
+};
+const isBuiltin = computed(() => dialogData.value.rowData?.id === 1);
+const testingSpeed = ref(false);
+const speedResults = ref<Container.RepoSpeed[]>([]);
+
+const speedUrls = () =>
+    (dialogData.value.rowData?.accelerateUrl || '')
+        .split('\n')
+        .map((item) => item.trim())
+        .filter((item) => item !== '');
+
+const sortSpeedResults = (results: Container.RepoSpeed[]) =>
+    results.slice().sort((a, b) => {
+        if (a.error && !b.error) return 1;
+        if (!a.error && b.error) return -1;
+        if (a.error && b.error) return a.url.localeCompare(b.url);
+        return a.delay - b.delay;
+    });
+
+const onTestSpeed = async () => {
+    const urls = speedUrls();
+    if (urls.length === 0) {
+        return;
+    }
+    testingSpeed.value = true;
+    try {
+        const res = await testImageRepoSpeed(urls);
+        speedResults.value = sortSpeedResults(res.data || []);
+        if (speedResults.value.length > 0) {
+            dialogData.value.rowData!.accelerateUrl = speedResults.value.map((item) => item.url).join('\n');
+        }
+    } finally {
+        testingSpeed.value = false;
+    }
+};
+
+// The first line is the effective accelerator: keep reachable entries sorted by latency,
+// with unreachable ones appended so nothing is silently dropped.
+const onAutoSelect = async () => {
+    await onTestSpeed();
+    if (speedResults.value.length === 0) {
+        return;
+    }
+    MsgSuccess(i18n.global.t('container.autoSelectDone'));
 };
 const emit = defineEmits<{ (e: 'search'): void }>();
 
@@ -112,8 +185,17 @@ const handleClose = () => {
     emit('search');
     drawerVisible.value = false;
 };
+const validateName = (rule: any, value: any, callback: any) => {
+    // 编辑时名称不可修改，且内置仓库名称包含空格，跳过名称格式校验
+    if (dialogData.value.title === 'edit') {
+        callback();
+        return;
+    }
+    Rules.name.validator!(rule, value, callback);
+};
+
 const rules = reactive({
-    name: [Rules.requiredInput, Rules.name],
+    name: [Rules.requiredInput, { validator: validateName, trigger: 'blur' }],
     downloadUrl: [{ validator: validateDownloadUrl, trigger: 'blur' }, Rules.illegal],
     protocol: [Rules.requiredSelect],
     username: [Rules.illegal],

@@ -17,6 +17,8 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,6 +125,10 @@ func (u *SettingService) GetSettingInfo() (*dto.SettingInfo, error) {
 	if settingMap["PanelCache"] == "" {
 		settingMap["PanelCache"] = dto.DefaultPanelCache
 	}
+	if settingMap["PanelTheme"] == "" {
+		settingMap["PanelTheme"] = defaultPanelThemeValue()
+		_ = settingRepo.UpdateOrCreate("PanelTheme", settingMap["PanelTheme"])
+	}
 	repairAndSortHideMenu(settingMap)
 	var info dto.SettingInfo
 	arr, err := json.Marshal(settingMap)
@@ -161,6 +167,10 @@ func (u *SettingService) GetSettingBaseInfo() (*dto.SettingBaseInfo, error) {
 	if settingMap["PanelCache"] == "" {
 		settingMap["PanelCache"] = dto.DefaultPanelCache
 	}
+	if settingMap["PanelTheme"] == "" {
+		settingMap["PanelTheme"] = defaultPanelThemeValue()
+		_ = settingRepo.UpdateOrCreate("PanelTheme", settingMap["PanelTheme"])
+	}
 	repairAndSortHideMenu(settingMap)
 	var info dto.SettingBaseInfo
 	arr, err := json.Marshal(settingMap)
@@ -182,6 +192,23 @@ func (u *SettingService) GetSettingBaseInfo() (*dto.SettingBaseInfo, error) {
 	info.ProxyEnabled = info.ProxyType == "http" || info.ProxyType == "https" || info.ProxyType == "socks5"
 
 	return &info, err
+}
+
+func defaultPanelThemeValue() string {
+	theme := "auto"
+	if value, err := settingRepo.GetValueByKey("Theme"); err == nil && value != "" {
+		theme = value
+	}
+	var config dto.PanelThemeSettings
+	if err := json.Unmarshal([]byte(dto.DefaultPanelTheme), &config); err != nil {
+		return dto.DefaultPanelTheme
+	}
+	config.Skin = theme
+	data, err := json.Marshal(config)
+	if err != nil {
+		return dto.DefaultPanelTheme
+	}
+	return string(data)
 }
 
 func repairAndSortHideMenu(settingMap map[string]string) {
@@ -253,6 +280,13 @@ func (u *SettingService) Update(c *gin.Context, key, value string) error {
 		data, _ := json.Marshal(config)
 		return settingRepo.UpdateOrCreate(key, string(data))
 	}
+	if key == "PanelTheme" {
+		data, err := validatePanelTheme(value)
+		if err != nil {
+			return err
+		}
+		value = data
+	}
 	oldVal, err := settingRepo.Get(repo.WithByKey(key))
 	if err != nil {
 		return err
@@ -303,6 +337,14 @@ func (u *SettingService) Update(c *gin.Context, key, value string) error {
 	if err := settingRepo.Update(key, value); err != nil {
 		return err
 	}
+	if key == "PanelTheme" {
+		var config dto.PanelThemeSettings
+		if err := json.Unmarshal([]byte(value), &config); err == nil {
+			if err := settingRepo.UpdateOrCreate("Theme", config.Skin); err != nil {
+				return err
+			}
+		}
+	}
 	if key == "ExpirationDays" {
 		if err := xpack.AuthProvider.SyncPasswordExpirationTime(value); err != nil {
 			return err
@@ -326,6 +368,19 @@ func (u *SettingService) Update(c *gin.Context, key, value string) error {
 		if err := xpack.MultiNodeProvider.Sync(constant.SyncLanguage); err != nil {
 			global.LOG.Errorf("sync language to node failed, err: %v", err)
 		}
+	case "Theme":
+		panelValue, getErr := settingRepo.GetValueByKey("PanelTheme")
+		if getErr == nil && panelValue != "" {
+			var config dto.PanelThemeSettings
+			if err := json.Unmarshal([]byte(panelValue), &config); err == nil {
+				config.Skin = value
+				if data, marshalErr := json.Marshal(config); marshalErr == nil {
+					if err := settingRepo.UpdateOrCreate("PanelTheme", string(data)); err != nil {
+						return err
+					}
+				}
+			}
+		}
 	case "UpgradeBackupCopies":
 		dropBackupCopies()
 	case "ScriptSync":
@@ -342,6 +397,125 @@ func (u *SettingService) Update(c *gin.Context, key, value string) error {
 	}
 
 	return nil
+}
+
+var panelThemeColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$`)
+
+func validatePanelTheme(value string) (string, error) {
+	var config dto.PanelThemeSettings
+	decoder := json.NewDecoder(strings.NewReader(value))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&config); err != nil {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.Skin {
+	case "light", "dark", "auto", "custom":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.TextLayout {
+	case "default", "compact":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.MenuDefault {
+	case "expand", "collapse":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.FontSize {
+	case "small", "standard", "large", "xlarge":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.TablePageSize {
+	case 10, 20, 50, 100:
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.OverlayStyle {
+	case "default", "frosted", "transparent":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.CloseLayer {
+	case "single", "double", "none":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.OpenMode {
+	case "drawer", "dialog":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	switch config.DrawerPosition {
+	case "right", "left", "top", "bottom":
+	default:
+		return "", buserr.New("ErrInvalidParams")
+	}
+	for _, color := range []string{
+		config.Custom.BrandColor,
+		config.Custom.MainBgColor,
+		config.Custom.PopupBgColor,
+		config.Custom.TextColor,
+		config.Custom.LinkColor,
+		config.Custom.BorderColor,
+	} {
+		if color != "" && !panelThemeColorPattern.MatchString(color) {
+			return "", buserr.New("ErrInvalidParams")
+		}
+	}
+	if config.Custom.Radius < 0 || config.Custom.Radius > 24 {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	if len([]rune(config.Custom.Title)) > 64 ||
+		len([]rune(config.Custom.Description)) > 64 ||
+		len([]rune(config.Custom.Copyright)) > 256 {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	if len(config.Custom.FooterLinks) > 10 {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	for _, link := range config.Custom.FooterLinks {
+		if len([]rune(link.Label)) > 32 || len(link.URL) > 512 {
+			return "", buserr.New("ErrInvalidParams")
+		}
+	}
+	for _, name := range []string{
+		config.Custom.Logo,
+		config.Custom.LogoCollapsed,
+		config.Custom.Favicon,
+		config.Custom.BgImage,
+		config.Custom.BgVideo,
+		config.Custom.LoginLogo,
+		config.Custom.LoginBgImage,
+		config.Custom.LoginBgVideo,
+	} {
+		if name == "" {
+			continue
+		}
+		if name != filepath.Base(name) || strings.Contains(name, "..") {
+			return "", buserr.New("ErrInvalidParams")
+		}
+	}
+	for _, remoteUrl := range []string{
+		config.Custom.BgImageUrl,
+		config.Custom.BgVideoUrl,
+		config.Custom.LoginBgImageUrl,
+		config.Custom.LoginBgVideoUrl,
+	} {
+		if len(remoteUrl) > 1024 {
+			return "", buserr.New("ErrInvalidParams")
+		}
+	}
+	data, err := json.Marshal(config)
+	if err != nil {
+		return "", buserr.New("ErrInvalidParams")
+	}
+	return string(data), nil
 }
 
 func (u *SettingService) LoadInterfaceAddr() ([]string, error) {

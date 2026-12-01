@@ -88,7 +88,6 @@ export namespace Nginx {
     export interface NginxHttpsStatus {
         https: boolean;
         sslRejectHandshake: boolean;
-        httpsRedirectCustomPort: boolean;
     }
 
     export interface NginxOperateReq {
@@ -97,6 +96,5 @@ export namespace Nginx {
 
     export interface NginxHttpsOperateReq extends NginxOperateReq {
         sslRejectHandshake: boolean;
-        httpsRedirectCustomPort: boolean;
     }
 }

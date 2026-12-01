@@ -1,4 +1,5 @@
 import { applyPanelCacheSettings } from '@/utils/panel-cache';
+import { applyMenuDefault, applyPanelThemeSetting } from '@/utils/panel-theme';
 import {
     getLicenseStatus,
     getMasterLicenseStatus,
@@ -88,6 +89,8 @@ const loadDataFromDB = async () => {
     globalStore.openMenuTabs = res.data.menuTabs === 'Enable';
     globalStore.menuAccordion = res.data.menuAccordion === 'Enable';
     applyPanelCacheSettings(res.data.panelCache);
+    const panelTheme = applyPanelThemeSetting(res.data.panelTheme);
+    applyMenuDefault(panelTheme);
 };
 
 export async function loadProductProFromDB() {

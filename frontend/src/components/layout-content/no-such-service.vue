@@ -41,7 +41,7 @@ const toDoc = () => {
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
     cursor: pointer;
     font-family: inherit;
     font-size: inherit;

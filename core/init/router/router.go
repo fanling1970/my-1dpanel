@@ -95,9 +95,9 @@ func Routers() *gin.Engine {
 
 	Router.Use(middleware.FrontendFallback())
 	Router.Use(middleware.WebSocketOriginGuard())
+	Router.Use(middleware.OperationLog(middleware.MCPLogPolicy))
 	Router.Use(middleware.GlobalLoading())
 	Router.Use(xpack.AuthProvider.CoreAPIAuthMiddleware())
-	Router.Use(middleware.OperationLog(middleware.MCPLogPolicy))
 	Router.Use(middleware.PasswordExpired())
 	Router.Use(middleware.CSRFTokenGuard())
 	Router.Use(xpack.AuthProvider.CoreRBACMiddlewares()...)
@@ -141,6 +141,16 @@ func RegisterImages(rootRouter *gin.RouterGroup) {
 		mimeType := http.DetectContentType(buf[:n])
 		if strings.Contains(string(content), "<svg") {
 			mimeType = "image/svg+xml"
+		}
+		switch strings.ToLower(filepath.Ext(fileName)) {
+		case ".ico":
+			mimeType = "image/x-icon"
+		case ".svg":
+			mimeType = "image/svg+xml"
+		case ".png":
+			mimeType = "image/png"
+		case ".jpg", ".jpeg":
+			mimeType = "image/jpeg"
 		}
 		_, _ = f.Seek(0, io.SeekStart)
 		c.Header("Content-Type", mimeType)

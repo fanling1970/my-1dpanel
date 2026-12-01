@@ -195,23 +195,19 @@ func (s *lexer) scanKeyword() flag.Flag {
 				buf.WriteString(s.readUntil(func(r rune) bool {
 					return r == '}'
 				}))
-				prev = s.read() //consume latest '}'
-				buf.WriteRune(prev)
-				continue
+				buf.WriteRune(s.read()) //consume latest '}'
+			} else {
+				break
 			}
-			break
 		}
-		prev = s.read()
-		buf.WriteRune(prev)
+		buf.WriteRune(s.read())
 	}
 
 	return tok.Lit(buf.String())
 }
 
 func (s *lexer) scanVariable() flag.Flag {
-	tok := s.scanKeyword()
-	tok.Type = flag.Variable
-	return tok
+	return s.NewToken(flag.Variable).Lit(s.readUntil(isKeywordTerminator))
 }
 
 func (s *lexer) read() rune {
@@ -231,6 +227,10 @@ func (s *lexer) read() rune {
 
 func isQuote(ch rune) bool {
 	return ch == '"' || ch == '\'' || ch == '`'
+}
+
+func isKeywordTerminator(ch rune) bool {
+	return isSpace(ch) || isEndOfLine(ch) || ch == '{' || ch == ';'
 }
 
 func isSpace(ch rune) bool {

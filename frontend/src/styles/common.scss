@@ -124,7 +124,7 @@ html {
 
 .sidebar-container-popper {
     .el-menu--popup-right-start {
-        background-color: rgba(22, 119, 255, 0.1);
+        background-color: rgba(0, 94, 235, 0.1);
     }
 }
 
@@ -181,7 +181,7 @@ html {
 }
 
 .table-link {
-    color: $primary-color;
+    color: var(--panel-link-text-color);
     cursor: pointer;
 }
 
@@ -197,7 +197,7 @@ html {
     }
 
     span:nth-child(2) {
-        color: $primary-color;
+        color: var(--panel-link-text-color);
         cursor: pointer;
     }
 

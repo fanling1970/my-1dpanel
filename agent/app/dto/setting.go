@@ -34,6 +34,13 @@ type SettingUpdate struct {
 	Value string `json:"value"`
 }
 
+type HostDataDirInfo struct {
+	DataDir     string `json:"dataDir"`
+	HostDataDir string `json:"hostDataDir"`
+	Detected    bool   `json:"detected"`
+	Source      string `json:"source"`
+}
+
 type AgentSettingUpdate struct {
 	Key   string `json:"key" validate:"required,oneof=SystemIP DockerSockPath FileRecycleBin"`
 	Value string `json:"value"`

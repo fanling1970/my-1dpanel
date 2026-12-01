@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/1Panel-dev/1Panel/agent/app/repo"
 	"github.com/1Panel-dev/1Panel/agent/app/task"
 	"github.com/1Panel-dev/1Panel/agent/buserr"
 	"github.com/1Panel-dev/1Panel/agent/global"
@@ -16,6 +18,8 @@ import (
 	"github.com/1Panel-dev/1Panel/agent/utils/cmd"
 	"github.com/1Panel-dev/1Panel/agent/utils/common"
 	"github.com/1Panel-dev/1Panel/agent/utils/docker"
+	"github.com/1Panel-dev/1Panel/agent/utils/imagepull"
+	imageTypes "github.com/docker/docker/api/types/image"
 )
 
 func checkCmd() error {
@@ -105,9 +109,19 @@ func pullComposeImages(filePath string, forcePull bool, task *task.Task, project
 		return err
 	}
 	defer dockerCLi.Close()
-	for _, image := range images {
+	repos, err := repo.NewIImageRepoRepo().List()
+	if err != nil {
+		return err
+	}
+	for _, imageName := range images {
+		target := imagepull.Resolve(imageName, repos)
+		// compose 以原始镜像名启动容器且需要回写 tag，digest 引用无法再打 tag，保持原始地址拉取
+		if strings.Contains(target.Original, "@") {
+			target.PullName = target.Original
+			target.Accelerated = false
+		}
 		if !forcePull {
-			if exist, _ := dockerCLi.ImageExists(image); exist {
+			if exist, _ := dockerCLi.ImageExists(imageName); exist {
 				if task != nil {
 					task.Log(i18n.GetMsgByKey("UseExistImage"))
 				}
@@ -116,13 +130,22 @@ func pullComposeImages(filePath string, forcePull bool, task *task.Task, project
 		}
 
 		if task != nil {
-			task.Log(i18n.GetWithName("PullImageStart", image))
+			task.Log(i18n.GetWithName("PullImageStart", target.PullName))
 		}
 		pullErr := error(nil)
-		if task != nil {
-			pullErr = dockerCLi.PullImageWithProcess(task, image)
+		if target.Accelerated {
+			// 走加速器时匿名拉取
+			if task != nil {
+				pullErr = dockerCLi.PullImageWithProcessAndOptions(task, target.PullName, imageTypes.PullOptions{})
+			} else {
+				pullErr = docker.PullImageWithOptions(target.PullName, imageTypes.PullOptions{})
+			}
 		} else {
-			pullErr = docker.PullImage(image)
+			if task != nil {
+				pullErr = dockerCLi.PullImageWithProcess(task, target.PullName)
+			} else {
+				pullErr = docker.PullImage(target.PullName)
+			}
 		}
 		if pullErr != nil {
 			errMsg := ""
@@ -140,13 +163,25 @@ func pullComposeImages(filePath string, forcePull bool, task *task.Task, project
 			if task != nil {
 				task.LogFailedWithErr(i18n.GetMsgByKey("PullImage"), installErr)
 			}
-			if exist, _ := dockerCLi.ImageExists(image); !exist {
+			if exist, _ := dockerCLi.ImageExists(imageName); !exist {
 				return installErr
 			}
 			if task != nil {
 				task.Log(i18n.GetMsgByKey("UseExistImage"))
 			}
-		} else if task != nil {
+			continue
+		}
+		if target.Changed() {
+			// compose 仍以原始镜像名启动容器，拉取成功后回写原始 tag
+			if tagErr := dockerCLi.TagImage(context.Background(), target.PullName, target.Original); tagErr != nil {
+				err := fmt.Errorf("tag image %s as %s failed, err: %v", target.PullName, target.Original, tagErr)
+				if task != nil {
+					task.LogFailedWithErr(i18n.GetMsgByKey("PullImage"), err)
+				}
+				return err
+			}
+		}
+		if task != nil {
 			task.Log(i18n.GetMsgByKey("PullImageSuccess"))
 		}
 	}

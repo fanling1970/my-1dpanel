@@ -112,7 +112,7 @@ defineExpose({
         font-size: 14px;
     }
     :deep(.default-theme h2) {
-        color: var(--el-color-primary);
+        color: var(--el-text-color-primary);
         margin: 13px 0;
         padding: 0;
         font-size: 16px;

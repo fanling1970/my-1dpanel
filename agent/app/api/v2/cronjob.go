@@ -91,12 +91,11 @@ func (b *BaseApi) ImportCronjob(c *gin.Context) {
 		return
 	}
 
-	warnings, err := cronjobService.Import(req.Cronjobs, loadAuditUser(c))
-	if err != nil {
+	if err := cronjobService.Import(req.Cronjobs, loadAuditUser(c)); err != nil {
 		helper.InternalServer(c, err)
 		return
 	}
-	helper.SuccessWithData(c, map[string]interface{}{"warnings": warnings})
+	helper.Success(c)
 }
 
 // @Tags Cronjob
@@ -357,8 +356,4 @@ func (b *BaseApi) HandleOnce(c *gin.Context) {
 		return
 	}
 	helper.Success(c)
-}
-
-func (b *BaseApi) CronjobCapabilities(c *gin.Context) {
-	helper.SuccessWithData(c, map[string]interface{}{"websiteSelectionVersion": 2})
 }

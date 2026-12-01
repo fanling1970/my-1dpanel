@@ -26,6 +26,8 @@ import (
 	"github.com/1Panel-dev/1Panel/agent/i18n"
 	alertUtil "github.com/1Panel-dev/1Panel/agent/utils/alert"
 	"github.com/1Panel-dev/1Panel/agent/utils/cmd"
+	"github.com/1Panel-dev/1Panel/agent/utils/compose"
+	"github.com/1Panel-dev/1Panel/agent/utils/docker"
 	"github.com/1Panel-dev/1Panel/agent/utils/files"
 	"github.com/1Panel-dev/1Panel/agent/utils/ntp"
 )
@@ -116,9 +118,6 @@ func (u *CronjobService) loadTask(cronjob *model.Cronjob, record *model.JobRecor
 	case "ntp":
 		u.handleNtpSync(*cronjob, taskItem)
 		u.removeExpiredLog(*cronjob)
-	case "websiteStartStop":
-		err = u.handleWebsiteStartStop(cronjob, taskItem)
-		u.removeExpiredLog(*cronjob)
 	case "cutWebsiteLog":
 		err = u.handleCutWebsiteLog(cronjob, record.StartTime, taskItem)
 	case "clean":
@@ -128,6 +127,11 @@ func (u *CronjobService) loadTask(cronjob *model.Cronjob, record *model.JobRecor
 		err = u.handleWebsite(*cronjob, record.StartTime, taskItem)
 	case "app":
 		err = u.handleApp(*cronjob, record.StartTime, taskItem)
+	case "container":
+		if err = u.handleContainerOperation(cronjob, taskItem); err != nil {
+			return err
+		}
+		u.removeExpiredLog(*cronjob)
 	case "database":
 		err = u.handleDatabase(*cronjob, record.StartTime, taskItem)
 	case "directory":
@@ -197,6 +201,103 @@ func (u *CronjobService) handleShell(cronjob model.Cronjob, taskItem *task.Task)
 		}
 		return nil
 	}, nil, int(cronjob.RetryTimes), time.Duration(cronjob.Timeout)*time.Second)
+}
+
+func (u *CronjobService) handleContainerOperation(cronjob *model.Cronjob, taskItem *task.Task) error {
+	targetName := strings.TrimSpace(cronjob.ContainerTargetName)
+	if targetName == "" {
+		return fmt.Errorf("the container operation target is empty and is skipped")
+	}
+	targetName = strings.TrimPrefix(targetName, "/")
+	operation := strings.TrimSpace(cronjob.ContainerOperation)
+	if operation == "" {
+		operation = "restart"
+	}
+
+	var (
+		composePath string
+		projectName string
+	)
+	if cronjob.ContainerTargetType == "compose" {
+		record, err := composeRepo.GetRecord(repo.WithByName(targetName))
+		if err != nil {
+			return fmt.Errorf("load compose %s failed, err: %v", targetName, err)
+		}
+		if record.ID == 0 {
+			return fmt.Errorf("the compose %s does not exist", targetName)
+		}
+		composePath, projectName = record.Path, record.Name
+	}
+
+	taskItem.AddSubTaskWithOps(targetName+" / "+operation, func(t *task.Task) error {
+		if cronjob.ContainerTargetType != "compose" {
+			if operation == "upgrade" {
+				return upgradeCronjobContainer(targetName)
+			}
+			return runCronjobContainerOperation(targetName, operation, t)
+		}
+
+		var projectArgs []string
+		if projectName != "" {
+			projectArgs = append(projectArgs, projectName)
+		}
+		var (
+			out string
+			err error
+		)
+		switch operation {
+		case "start":
+			out, err = compose.Up(composePath, projectArgs...)
+		case "stop":
+			out, err = compose.Stop(composePath, projectArgs...)
+		case "restart":
+			out, err = compose.Restart(composePath, projectArgs...)
+		case "upgrade":
+			if err = compose.PullComposeImages(composePath, true, t, projectArgs...); err == nil {
+				out, err = compose.Up(composePath, projectArgs...)
+			}
+		default:
+			return fmt.Errorf("unsupported container operation %s", operation)
+		}
+		if strings.TrimSpace(out) != "" {
+			t.Log(out)
+		}
+		return err
+	}, nil, int(cronjob.RetryTimes), time.Duration(cronjob.Timeout)*time.Second)
+	return nil
+}
+
+func runCronjobContainerOperation(name, operation string, taskItem *task.Task) error {
+	switch operation {
+	case "start", "stop", "restart":
+	default:
+		return fmt.Errorf("unsupported container operation %s", operation)
+	}
+	cmdMgr := cmd.NewCommandMgr(cmd.WithTask(*taskItem), cmd.WithContext(taskItem.TaskCtx))
+	out, err := cmdMgr.RunWithStdout("docker", operation, name)
+	if strings.TrimSpace(out) != "" {
+		taskItem.Log(out)
+	}
+	return err
+}
+
+func upgradeCronjobContainer(name string) error {
+	client, err := docker.NewDockerClient()
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	info, err := client.ContainerInspect(ctx, name)
+	if err != nil {
+		return fmt.Errorf("load container %s failed, err: %v", name, err)
+	}
+	image := strings.TrimSpace(info.Config.Image)
+	if image == "" {
+		return fmt.Errorf("container %s has no image", name)
+	}
+	return (&ContainerService{}).ContainerUpgrade(dto.ContainerUpgrade{Names: []string{name}, Image: image, ForcePull: true})
 }
 
 func (u *CronjobService) handleCurl(cronjob model.Cronjob, taskItem *task.Task) error {
@@ -357,10 +458,7 @@ func (u *CronjobService) handleCutWebsiteLog(cronjob *model.Cronjob, startTime t
 		return buserr.New(i18n.GetMsgWithDetail("LoadBackupFailed", clientMap[fmt.Sprintf("%d", cronjob.DownloadAccountID)].message))
 	}
 	taskItem.AddSubTaskWithOps(i18n.GetWithName("CutWebsiteLog", cronjob.Name), func(t *task.Task) error {
-		websites, err := loadWebsForJob(*cronjob)
-		if err != nil {
-			return err
-		}
+		websites := loadWebsForJob(*cronjob)
 		fileOp := files.NewFileOp()
 		baseDir := GetOpenrestyDir(SitesRootDir)
 		for _, website := range websites {
@@ -536,64 +634,4 @@ func GetCleanLogConfig(cronJob model.Cronjob) dto.CleanLogConfig {
 	config := &dto.CleanLogConfig{}
 	_ = json.Unmarshal([]byte(cronJob.Config), config)
 	return *config
-}
-
-func (u *CronjobService) handleWebsiteStartStop(job *model.Cronjob, t *task.Task) error {
-	// Load the full pair for scheduled callbacks as well as manual executions.
-	stored, err := cronjobRepo.Get(repo.WithByID(job.ID))
-	if err != nil {
-		return err
-	}
-	times, err := websiteStartStopTimes(stored.Spec)
-	if err != nil {
-		return err
-	}
-	now := time.Now().In(global.Cron.Location())
-	minute := now.Hour()*60 + now.Minute()
-	operate := constant.StopWeb
-	if minute >= times[0] && minute < times[1] {
-		operate = constant.StartWeb
-	}
-	if job.Args == constant.StartWeb || job.Args == constant.StopWeb {
-		operate = job.Args
-	}
-	deadlineMinute := times[0]
-	if operate == constant.StartWeb {
-		deadlineMinute = times[1]
-	}
-	deadline := time.Date(now.Year(), now.Month(), now.Day(), deadlineMinute/60, deadlineMinute%60, 0, 0, now.Location())
-	if operate == constant.StopWeb && minute >= times[1] {
-		deadline = deadline.AddDate(0, 0, 1)
-	}
-	completed := make(map[uint]bool)
-	t.AddSubTaskWithOps(operate, func(t *task.Task) error {
-		now := time.Now().In(global.Cron.Location())
-		minute := now.Hour()*60 + now.Minute()
-		if operate == constant.StartWeb && (minute < times[0] || minute >= times[1]) {
-			return fmt.Errorf("website start window has expired")
-		}
-		if operate == constant.StopWeb && minute >= times[0] && minute < times[1] {
-			return fmt.Errorf("website stop window has expired")
-		}
-		websites, err := loadWebsForJob(stored)
-		if err != nil {
-			return err
-		}
-		ctx, cancelDeadline := context.WithDeadline(t.TaskCtx, deadline)
-		defer cancelDeadline()
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if job.Timeout > 0 {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, time.Duration(job.Timeout)*time.Second)
-			defer cancel()
-		}
-		err = (WebsiteService{}).batchOperateWebsites(ctx, websites, operate, t, completed)
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
-	}, nil, int(job.RetryTimes), 0)
-	return nil
 }

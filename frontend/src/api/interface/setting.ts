@@ -42,6 +42,7 @@ export namespace Setting {
         menuTabs: string;
         menuAccordion: string;
         panelCache: string;
+        panelTheme: string;
         language: string;
         docSource: string;
 
@@ -88,6 +89,7 @@ export namespace Setting {
         menuTabs: string;
         menuAccordion: string;
         panelCache: string;
+        panelTheme: string;
         language: string;
         hideMenu: string;
         docSource: string;
@@ -137,6 +139,10 @@ export namespace Setting {
     export interface SettingUpdate {
         key: string;
         value: string;
+    }
+    export interface HostDataDirInfo {
+        dataDir: string;
+        hostDataDir: string;
     }
     export interface ProxyUpdate {
         proxyUrl: string;

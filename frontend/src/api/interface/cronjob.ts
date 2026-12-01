@@ -57,6 +57,8 @@ export namespace Cronjob {
         downloadAccountID: number;
         sourceAccountItems: Array<number>;
 
+        nextTime: string;
+
         retainCopies: number;
         ignoreErr: boolean;
         retryTimes: number;
@@ -75,6 +77,10 @@ export namespace Cronjob {
         scopes: string[];
         args: string;
         argItems: Array<string>;
+
+        containerTargetType: string;
+        containerTargetName: string;
+        containerOperation: string;
     }
     export interface Item {
         val: string;
@@ -124,6 +130,10 @@ export namespace Cronjob {
 
         scopes?: string[];
         args: string;
+
+        containerTargetType: string;
+        containerTargetName: string;
+        containerOperation: string;
     }
     export interface CronjobTrans {
         name: string;
@@ -144,9 +154,6 @@ export namespace Cronjob {
         scriptName: string;
         apps: Array<TransHelper>;
         websites: Array<string>;
-        websiteSelectionVersion?: number;
-        allWebsites?: boolean;
-        websiteGroups?: { name: string; websites: string[] }[];
         dbType: string;
         dbNames: Array<TransHelper>;
 

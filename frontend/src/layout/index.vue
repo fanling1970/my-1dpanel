@@ -6,6 +6,10 @@
         :element-loading-text="loadingText"
         fullscreen
     >
+        <div v-if="panelBgVideo || panelBgImage" class="panel-custom-bg" aria-hidden="true">
+            <video v-if="panelBgVideo" :src="panelBgVideo" autoplay loop muted playsinline></video>
+            <img v-else :src="panelBgImage" alt="" />
+        </div>
         <div v-if="classObj.mobile && classObj.openSidebar" class="drawer-bg" @click="handleClickOutside" />
         <el-affix v-if="!classObj.mobile" :offset="classObj.openMenuTabs ? 8 : 15" class="affix">
             <el-tooltip :content="menuStore.isCollapse ? $t('commons.button.expand') : $t('commons.button.collapse')">
@@ -68,6 +72,7 @@ import { useTheme } from '@/global/use-theme';
 import TaskList from '@/components/task-list/index.vue';
 import i18n from '@/lang';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { resolveAssetUrl } from '@/utils/panel-theme';
 
 const {
     globalStore,
@@ -98,6 +103,14 @@ const openTask = () => {
 const menuStore = MenuStore();
 
 const tabsStore = TabsStore();
+
+const customTheme = computed(() => globalStore.panelTheme?.custom);
+const panelBgVideo = computed(() =>
+    resolveAssetUrl(customTheme.value?.bgVideo || '', customTheme.value?.bgVideoUrl || ''),
+);
+const panelBgImage = computed(() =>
+    resolveAssetUrl(customTheme.value?.bgImage || '', customTheme.value?.bgImageUrl || ''),
+);
 
 const loading = ref(false);
 const loadingText = computed(() =>
@@ -237,7 +250,7 @@ onMounted(() => {
     min-width: 0;
     transition: margin-left 0.3s;
     margin-left: var(--panel-menu-width);
-    background-color: var(--panel-main-bg-color-9);
+    background-color: var(--panel-project-bg-color);
     overflow-x: hidden;
 }
 .app-main {

@@ -20,7 +20,7 @@ const buttons = [
         path: '/containers/container',
     },
     {
-        label: i18n.global.t('container.compose', 2),
+        label: i18n.global.t('container.composeNav'),
         path: '/containers/compose',
     },
     {

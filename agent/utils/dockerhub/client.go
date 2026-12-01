@@ -1,4 +1,4 @@
-// Package dockerhub checks Docker Hub metadata without downloading image layers.
+// Package dockerhub checks OCI registry metadata without downloading image layers.
 package dockerhub
 
 import (
@@ -17,28 +17,57 @@ import (
 	"github.com/distribution/reference"
 )
 
-const registryURL = "https://registry-1.docker.io"
+const dockerHubRegistryURL = "https://registry-1.docker.io"
 
-// Reference only accepts tagged Docker Hub references. Digest pins are intentional.
-func Reference(raw string) (string, string, bool) {
-	if strings.HasPrefix(raw, "sha256:") {
-		return "", "", false
+const manifestAccept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
+
+// Ref describes a normalized OCI reference. Host is always present (docker.io for Hub images).
+type Ref struct {
+	Host       string
+	Repository string
+	Tag        string
+	Digest     string
+}
+
+func ParseReference(raw string) (Ref, bool) {
+	named, err := reference.ParseNormalizedNamed(raw)
+	if err != nil {
+		return Ref{}, false
 	}
-	ref, err := reference.ParseNormalizedNamed(raw)
-	if err != nil || reference.Domain(ref) != "docker.io" {
-		return "", "", false
+	ref := Ref{Host: reference.Domain(named), Repository: reference.Path(named)}
+	if digested, ok := named.(reference.Digested); ok {
+		ref.Digest = digested.Digest().String()
 	}
-	if _, pinned := ref.(reference.Digested); pinned {
-		return "", "", false
+	if tagged, ok := named.(reference.Tagged); ok {
+		ref.Tag = tagged.Tag()
 	}
-	tagged := reference.TagNameOnly(ref).(reference.NamedTagged)
-	return reference.Path(ref), tagged.Tag(), true
+	if ref.Tag == "" && ref.Digest == "" {
+		ref.Tag = "latest"
+	}
+	return ref, true
+}
+
+func (r Ref) Tagged(tag string) string {
+	return r.Host + "/" + r.Repository + ":" + tag
+}
+
+func (r Ref) String() string {
+	if r.Digest != "" {
+		return r.Host + "/" + r.Repository + "@" + r.Digest
+	}
+	return r.Tagged(r.Tag)
 }
 
 type Client struct {
 	HTTP       *http.Client
+	host       string
+	base       string
 	repository string
+	username   string
+	password   string
 	token      string
+	basicAuth  bool
+	authTried  bool
 }
 
 type Platform struct{ OS, Architecture, Variant string }
@@ -49,65 +78,150 @@ type Target struct {
 	ConfigDigest    string // Image configuration digest used by the classic Docker image store.
 }
 
-func New(ctx context.Context, repository, username, password string, httpClient *http.Client) (*Client, error) {
+func New(ctx context.Context, ref Ref, username, password string, httpClient *http.Client) (*Client, error) {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
-	c := &Client{HTTP: httpClient, repository: repository}
-	endpoint := "https://auth.docker.io/token?service=registry.docker.io&scope=" + url.QueryEscape("repository:"+repository+":pull")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
+	base := "https://" + ref.Host
+	if ref.Host == "docker.io" {
+		base = dockerHubRegistryURL
 	}
-	if username != "" {
-		req.SetBasicAuth(username, password)
+	return &Client{HTTP: httpClient, host: ref.Host, base: base, repository: ref.Repository, username: username, password: password}, nil
+}
+
+func (c *Client) do(ctx context.Context, endpoint string) (*http.Response, error) {
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", manifestAccept)
+		switch {
+		case c.token != "":
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		case c.basicAuth:
+			req.SetBasicAuth(c.username, c.password)
+		}
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusUnauthorized || c.authTried {
+			return resp, nil
+		}
+		challenge := resp.Header.Get("WWW-Authenticate")
+		resp.Body.Close()
+		c.authTried = true
+		if err := c.authenticate(ctx, challenge); err != nil {
+			return nil, err
+		}
 	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
+	return nil, fmt.Errorf("registry %s: authentication retry failed", c.host)
+}
+
+func (c *Client) authenticate(ctx context.Context, challenge string) error {
+	scheme, params := parseChallenge(challenge)
+	switch strings.ToLower(scheme) {
+	case "basic":
+		c.basicAuth = true
+		if c.username == "" {
+			return fmt.Errorf("registry %s requires authentication", c.host)
+		}
+		return nil
+	case "bearer":
+		realm := params["realm"]
+		if realm == "" {
+			return fmt.Errorf("registry %s returned an invalid authentication challenge", c.host)
+		}
+		values := url.Values{}
+		if service := params["service"]; service != "" {
+			values.Set("service", service)
+		}
+		scope := params["scope"]
+		if scope == "" {
+			scope = "repository:" + c.repository + ":pull"
+		}
+		values.Set("scope", scope)
+		endpoint := realm
+		if strings.Contains(endpoint, "?") {
+			endpoint += "&" + values.Encode()
+		} else {
+			endpoint += "?" + values.Encode()
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return err
+		}
+		if c.username != "" {
+			req.SetBasicAuth(c.username, c.password)
+		}
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			return fmt.Errorf("registry %s requires authentication", c.host)
+		}
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("registry %s authentication: HTTP %d", c.host, resp.StatusCode)
+		}
+		var body struct {
+			Token       string `json:"token"`
+			AccessToken string `json:"access_token"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
+			return err
+		}
+		c.token = body.Token
+		if c.token == "" {
+			c.token = body.AccessToken
+		}
+		if c.token == "" {
+			return fmt.Errorf("registry %s returned an empty token", c.host)
+		}
+		return nil
+	default:
+		return fmt.Errorf("registry %s requires authentication", c.host)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Docker Hub authentication: HTTP %d", resp.StatusCode)
+}
+
+func parseChallenge(header string) (string, map[string]string) {
+	params := map[string]string{}
+	header = strings.TrimSpace(header)
+	index := strings.Index(header, " ")
+	if index <= 0 {
+		return header, params
 	}
-	var body struct {
-		Token       string `json:"token"`
-		AccessToken string `json:"access_token"`
+	scheme := header[:index]
+	for _, part := range strings.Split(header[index+1:], ",") {
+		part = strings.TrimSpace(part)
+		eq := strings.Index(part, "=")
+		if eq <= 0 {
+			continue
+		}
+		key := strings.ToLower(strings.TrimSpace(part[:eq]))
+		value := strings.Trim(strings.TrimSpace(part[eq+1:]), `"`)
+		params[key] = value
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
-		return nil, err
-	}
-	c.token = body.Token
-	if c.token == "" {
-		c.token = body.AccessToken
-	}
-	if c.token == "" {
-		return nil, fmt.Errorf("Docker Hub returned an empty token")
-	}
-	return c, nil
+	return scheme, params
 }
 
 func (c *Client) get(ctx context.Context, endpoint string, result interface{}) (http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json")
-	resp, err := c.HTTP.Do(req)
+	resp, err := c.do(ctx, endpoint)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Docker Hub metadata: HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("registry %s metadata: HTTP %d", c.host, resp.StatusCode)
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(result)
 	return resp.Header, err
 }
 
 func (c *Client) Tags(ctx context.Context) ([]string, error) {
-	endpoint := registryURL + "/v2/" + c.repository + "/tags/list?n=1000"
+	endpoint := c.base + "/v2/" + c.repository + "/tags/list?n=1000"
 	var tags []string
 	for page := 0; page < 100; page++ {
 		var body struct {
@@ -124,16 +238,16 @@ func (c *Client) Tags(ctx context.Context) ([]string, error) {
 		}
 		start, end := strings.Index(link, "<"), strings.Index(link, ">")
 		if start < 0 || end <= start {
-			return nil, fmt.Errorf("invalid Docker Hub pagination")
+			return nil, fmt.Errorf("invalid registry pagination")
 		}
-		base, _ := url.Parse(registryURL)
+		base, _ := url.Parse(c.base)
 		next, err := base.Parse(link[start+1 : end])
-		if err != nil || next.Scheme != "https" || next.Host != base.Host || next.Path != "/v2/"+c.repository+"/tags/list" {
-			return nil, fmt.Errorf("invalid Docker Hub pagination URL")
+		if err != nil || next.Host != base.Host || next.Path != "/v2/"+c.repository+"/tags/list" {
+			return nil, fmt.Errorf("invalid registry pagination URL")
 		}
 		endpoint = next.String()
 	}
-	return nil, fmt.Errorf("Docker Hub tag pagination limit exceeded")
+	return nil, fmt.Errorf("registry tag pagination limit exceeded")
 }
 
 type manifest struct {
@@ -150,9 +264,26 @@ type manifest struct {
 	} `json:"manifests"`
 }
 
+// Exists checks whether a manifest digest is present in the registry.
+func (c *Client) Exists(ctx context.Context, digest string) (bool, error) {
+	resp, err := c.do(ctx, c.base+"/v2/"+c.repository+"/manifests/"+url.PathEscape(digest))
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, nil
+	default:
+		return false, fmt.Errorf("registry %s manifest: HTTP %d", c.host, resp.StatusCode)
+	}
+}
+
 func (c *Client) Resolve(ctx context.Context, tag string, platform Platform) (Target, bool, error) {
 	var m manifest
-	headers, err := c.get(ctx, registryURL+"/v2/"+c.repository+"/manifests/"+url.PathEscape(tag), &m)
+	headers, err := c.get(ctx, c.base+"/v2/"+c.repository+"/manifests/"+url.PathEscape(tag), &m)
 	if err != nil {
 		return Target{}, false, err
 	}
@@ -170,20 +301,19 @@ func (c *Client) Resolve(ctx context.Context, tag string, platform Platform) (Ta
 			return Target{}, false, nil
 		}
 		m = manifest{}
-		if _, err := c.get(ctx, registryURL+"/v2/"+c.repository+"/manifests/"+url.PathEscape(digest), &m); err != nil {
+		if _, err := c.get(ctx, c.base+"/v2/"+c.repository+"/manifests/"+url.PathEscape(digest), &m); err != nil {
 			return Target{}, false, err
 		}
 	}
 	if m.Config.Digest == "" {
-		return Target{}, false, fmt.Errorf("unsupported Docker Hub manifest")
+		return Target{}, false, fmt.Errorf("unsupported registry manifest")
 	}
-	// Validate single-platform manifests too; classic Docker image IDs use the config digest.
 	var config struct {
 		OS           string `json:"os"`
 		Architecture string `json:"architecture"`
 		Variant      string `json:"variant"`
 	}
-	if _, err := c.get(ctx, registryURL+"/v2/"+c.repository+"/blobs/"+url.PathEscape(m.Config.Digest), &config); err != nil {
+	if _, err := c.get(ctx, c.base+"/v2/"+c.repository+"/blobs/"+url.PathEscape(m.Config.Digest), &config); err != nil {
 		return Target{}, false, err
 	}
 	if config.OS != platform.OS || config.Architecture != platform.Architecture || (platform.Variant != "" && config.Variant != "" && config.Variant != platform.Variant) {
@@ -261,7 +391,6 @@ func Candidates(current string, tags []string) []string {
 	for _, candidate := range candidates {
 		result = append(result, candidate.tag)
 	}
-
 	return append(result, current)
 }
 

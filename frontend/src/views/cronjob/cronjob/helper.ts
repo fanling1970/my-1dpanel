@@ -63,6 +63,7 @@ export function loadDefaultSpec(type: string) {
             break;
         case 'app':
         case 'database':
+        case 'container':
             item.specType = 'perDay';
             item.hour = 2;
             item.minute = 30;
@@ -91,6 +92,7 @@ export function loadDefaultSpecCustom(type: string) {
             return '30 1 * * 1';
         case 'app':
         case 'database':
+        case 'container':
             return '30 2 * * *';
         case 'directory':
         case 'cutWebsiteLog':
@@ -217,15 +219,22 @@ export function hasBackup(type: string) {
     );
 }
 
+export const containerOperationOptions = [
+    { value: 'start', label: i18n.global.t('cronjob.containerOpStart') },
+    { value: 'stop', label: i18n.global.t('cronjob.containerOpStop') },
+    { value: 'restart', label: i18n.global.t('cronjob.containerOpRestart') },
+    { value: 'upgrade', label: i18n.global.t('cronjob.containerOpUpgrade') },
+];
+
 export const cronjobTypes = [
     { value: 'shell', label: i18n.global.t('cronjob.shell') },
+    { value: 'container', label: i18n.global.t('cronjob.containerOp') },
     { value: 'app', label: i18n.global.t('cronjob.app') },
     { value: 'website', label: i18n.global.t('cronjob.website') },
     { value: 'database', label: i18n.global.t('cronjob.database') },
     { value: 'directory', label: i18n.global.t('cronjob.directory') },
     { value: 'log', label: i18n.global.t('cronjob.log') },
     { value: 'curl', label: i18n.global.t('cronjob.curl') },
-    { value: 'websiteStartStop', label: i18n.global.t('cronjob.websiteStartStop') },
     { value: 'cutWebsiteLog', label: i18n.global.t('cronjob.cutWebsiteLog') },
     { value: 'clean', label: i18n.global.t('setting.diskClean') },
     { value: 'snapshot', label: i18n.global.t('cronjob.snapshot') },

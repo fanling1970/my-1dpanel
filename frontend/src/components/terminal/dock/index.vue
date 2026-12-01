@@ -201,7 +201,7 @@ const closeAll = async () => {
     border-radius: 8px 0 0 8px;
     background: var(--el-bg-color);
     box-shadow: var(--el-box-shadow-light);
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
     cursor: pointer;
     user-select: none;
     transition: background-color 0.2s;
@@ -243,7 +243,7 @@ const closeAll = async () => {
 
     &:hover,
     &:focus {
-        color: var(--el-color-primary);
+        color: var(--panel-link-text-color);
         outline: none;
     }
 }

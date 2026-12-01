@@ -2,25 +2,36 @@
     <div class="footer" :class="{ 'footer--mobile': isMobile }">
         <div class="footer-content">
             <div class="footer-copyright">
-                <a v-if="!isIntl" href="https://fit2cloud.com/" target="_blank">
-                    Copyright © 2014-{{ year }} {{ $t('commons.fit2cloud') }}
-                </a>
-                <a v-else href="https://1panel.pro/" target="_blank">
-                    Copyright © {{ year }} {{ $t('commons.lingxia') }}
+                <span v-if="customCopyright">{{ customCopyright }}</span>
+                <template v-else>
+                    <a v-if="!isIntl" href="https://fit2cloud.com/" target="_blank">
+                        Copyright © 2014-{{ year }} {{ $t('commons.fit2cloud') }}
+                    </a>
+                    <a v-else href="https://1panel.pro/" target="_blank">
+                        Copyright © {{ year }} {{ $t('commons.lingxia') }}
+                    </a>
+                </template>
+            </div>
+            <div v-if="customLinks.length" class="footer-links footer-navigation-panel">
+                <a v-for="(link, index) in customLinks" :key="index" :href="link.url" target="_blank" rel="noopener">
+                    {{ link.label }}
                 </a>
             </div>
-            <FooterNavigation class="footer-navigation-panel" />
-            <SystemUpgrade class="footer-upgrade" />
+            <FooterNavigation v-else class="footer-navigation-panel" />
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import SystemUpgrade from '@/components/system-upgrade/index.vue';
 import FooterNavigation from '@/components/footer-navigation/index.vue';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import { computed } from 'vue';
 
-const { isIntl, isMobile } = useGlobalStore();
+const { isIntl, isMobile, globalStore } = useGlobalStore();
+
+const customTheme = computed(() => globalStore.panelTheme?.custom);
+const customCopyright = computed(() => customTheme.value?.copyright || '');
+const customLinks = computed(() => (customTheme.value?.footerLinks || []).filter((item) => item.label && item.url));
 
 const year = new Date().getFullYear();
 </script>
@@ -74,8 +85,11 @@ const year = new Date().getFullYear();
     flex-basis: 100%;
 }
 
-.footer-upgrade {
-    white-space: nowrap;
+.footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
 }
 
 @media (min-width: 768px) {

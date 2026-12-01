@@ -27,6 +27,7 @@ func Init() {
 
 var baseSettingKeys = map[string]struct{}{
 	"PanelCache":                 {},
+	"PanelTheme":                 {},
 	"PanelName":                  {},
 	"Theme":                      {},
 	"MenuTabs":                   {},

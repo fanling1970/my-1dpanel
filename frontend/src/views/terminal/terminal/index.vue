@@ -367,7 +367,7 @@ onMounted(() => {
     color: var(--el-text-color-regular);
 
     &:hover {
-        color: var(--el-color-primary);
+        color: var(--panel-link-text-color);
     }
 }
 

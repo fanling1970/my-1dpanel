@@ -1,6 +1,7 @@
 import { RouteRecordRaw } from 'vue-router';
 import { DeviceType } from '@/enums/app';
 import type { PanelCacheSettings } from '@/utils/panel-cache';
+import type { PanelThemeSettings } from '@/utils/panel-theme-default';
 export interface ThemeConfigProp {
     panelName: string;
     primary: string;
@@ -36,6 +37,7 @@ export interface GlobalState {
     openMenuTabs: boolean;
     menuAccordion: boolean;
     panelCache: PanelCacheSettings;
+    panelTheme: PanelThemeSettings;
     cacheUserID: string;
     watermark: Watermark | null;
     watermarkShow: boolean;

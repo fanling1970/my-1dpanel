@@ -41,3 +41,32 @@ func (b *BaseApi) SetContainerImageCheckUpdateSchedule(c *gin.Context) {
 	}
 	b.GetContainerImageCheckUpdateStatus(c)
 }
+
+func (b *BaseApi) CheckContainerImageUpdate(c *gin.Context) {
+	var req struct {
+		ContainerID string `json:"containerID" validate:"required"`
+	}
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+	record, err := service.CheckContainerImageUpdate(req.ContainerID)
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, record)
+}
+
+func (b *BaseApi) IgnoreContainerImageUpdate(c *gin.Context) {
+	var req struct {
+		ContainerID string `json:"containerID" validate:"required"`
+	}
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+	if err := service.IgnoreContainerImageUpdate(req.ContainerID); err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.Success(c)
+}

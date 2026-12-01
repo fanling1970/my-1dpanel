@@ -3,6 +3,7 @@ import { getSettingBaseInfo } from '@/api/modules/setting';
 import { menuList } from '@/routers/router';
 import { GlobalStore, MenuStore } from '@/store';
 import { applyPanelCacheSettings } from '@/utils/panel-cache';
+import { applyMenuDefault, applyPanelThemeSetting } from '@/utils/panel-theme';
 import { hasPermissionMetaAccess, hasRouteRoleAccess } from '@/utils/rbac';
 
 export async function loadMenuList() {
@@ -17,6 +18,7 @@ export async function loadMenuList() {
         menuStore.systemVersion = data.systemVersion;
         GlobalStore().menuAccordion = data.menuAccordion === 'Enable';
         applyPanelCacheSettings(data.panelCache);
+        applyMenuDefault(applyPanelThemeSetting(data.panelTheme));
         hideMenu = data.hideMenu;
     } catch {
         if (requestId !== menuStore.menuRequestId) {

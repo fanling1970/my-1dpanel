@@ -75,9 +75,7 @@
                                 :key="getColumnKey(contentColumn)"
                                 class="complex-table__card-item"
                             >
-                                <span class="complex-table__card-label">
-                                    {{ getColumnLabel(contentColumn, cardRow) }}
-                                </span>
+                                <span class="complex-table__card-label">{{ getColumnLabel(contentColumn) }}</span>
                                 <strong class="complex-table__card-value">
                                     <CardColumnValue :column="contentColumn" :row="cardRow" :index="cardIndex" />
                                 </strong>
@@ -89,9 +87,7 @@
                                 :key="getColumnKey(fullContentColumn)"
                                 class="complex-table__card-full-content-item"
                             >
-                                <span class="complex-table__card-label">
-                                    {{ getColumnLabel(fullContentColumn, cardRow) }}
-                                </span>
+                                <span class="complex-table__card-label">{{ getColumnLabel(fullContentColumn) }}</span>
                                 <div class="complex-table__card-full-content-value">
                                     <CardColumnValue :column="fullContentColumn" :row="cardRow" :index="cardIndex" />
                                 </div>
@@ -103,7 +99,7 @@
                                 :key="getColumnKey(descriptionColumn)"
                                 class="complex-table__card-description-item"
                             >
-                                <span>{{ getColumnLabel(descriptionColumn, cardRow) }}</span>
+                                <span>{{ getColumnLabel(descriptionColumn) }}</span>
                                 <strong>
                                     <CardColumnValue :column="descriptionColumn" :row="cardRow" :index="cardIndex" />
                                 </strong>
@@ -728,7 +724,7 @@ onBeforeUnmount(() => {
     background: var(--panel-main-bg-color-9);
     border: 1px solid var(--el-border-color);
     border-radius: 4px;
-    color: var(--el-color-primary);
+    color: var(--panel-text-color);
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
     list-style: none;
     font-size: 14px;

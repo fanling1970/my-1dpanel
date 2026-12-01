@@ -41,7 +41,7 @@
             </CardWithHeader>
             <el-row :gutter="7" class="card-interval container-stat-row">
                 <el-col :span="8" :xs="24">
-                    <CardWithHeader :header="$t('container.compose')">
+                    <CardWithHeader :header="$t('container.composeNav')">
                         <template #body>
                             <span class="count" @click="routerToName('Compose')">{{ countItem.composeCount }}</span>
                         </template>

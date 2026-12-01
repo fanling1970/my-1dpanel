@@ -17,19 +17,11 @@
                             </div>
                         </el-alert>
                         <slot name="content"></slot>
-                        <ul v-for="(item, index) in visibleNames" :key="index">
+                        <ul v-for="(item, index) in form.names" :key="index">
                             <div class="dialog-object-name">
                                 <li>{{ item }}</li>
                             </div>
                         </ul>
-                        <el-button
-                            v-if="visibleNames.length < form.names.length"
-                            link
-                            type="primary"
-                            @click="expanded = true"
-                        >
-                            {{ $t('commons.button.showAll') }}
-                        </el-button>
                     </el-col>
                 </el-row>
             </div>
@@ -39,7 +31,7 @@
                         {{ $t('commons.button.cancel') }}
                     </el-button>
                     <el-button type="primary" @click="onConfirm" :disabled="loading">
-                        {{ form.confirmText || $t('commons.button.confirm') }}
+                        {{ $t('commons.button.confirm') }}
                     </el-button>
                 </span>
             </template>
@@ -53,31 +45,23 @@ import DrawerPro from '@/components/drawer-pro/index.vue';
 withDefaults(defineProps<{ drawer?: boolean }>(), { drawer: false });
 import i18n from '@/lang';
 import { MsgSuccess } from '@/utils/message';
-import { computed, reactive, ref } from 'vue';
+import { reactive, ref } from 'vue';
 
 defineOptions({ name: 'OpDialog' });
 
 const form = reactive({
-    confirmText: '',
-    nameLimit: 0,
     msgs: [],
     title: '',
     names: [],
     api: null as Function,
     params: {},
 });
-const expanded = ref(false);
-const visibleNames = computed(() =>
-    form.nameLimit && !expanded.value ? form.names.slice(0, form.nameLimit) : form.names,
-);
 const loading = ref();
 const open = ref();
 const successMsg = ref('');
 const noMsg = ref(false);
 
 interface DialogProps {
-    confirmText?: string;
-    nameLimit?: number;
     title: string;
     msg: string;
     names: Array<string>;
@@ -88,9 +72,6 @@ interface DialogProps {
     noMsg: boolean;
 }
 const acceptParams = (props: DialogProps): void => {
-    expanded.value = false;
-    form.nameLimit = props.nameLimit ?? 0;
-    form.confirmText = props.confirmText ?? '';
     form.title = props.title;
     form.names = props.names;
     form.msgs = props.msg.split('\n');

@@ -1,3 +1,23 @@
+# 本仓库是 1Panel 的私人定制分支，只与自己的 fork 同步。
+# 统一换行符策略，避免在 Windows 上被写成 CRLF 后产生整文件假 diff。
+* text=auto eol=lf
+
+# 明确按二进制处理，避免任何自动转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.gz binary
+*.pdf binary
+
+# 保留上游的统计口径（不计入语言统计）
 *.ts linguist-language=Go
 *.js linguist-language=Go
 *.css linguist-language=Go

@@ -173,7 +173,7 @@ defineExpose({
     color: #8f959e;
 }
 .import-link-help {
-    color: $primary-color;
+    color: var(--panel-link-text-color);
     cursor: pointer;
 }
 

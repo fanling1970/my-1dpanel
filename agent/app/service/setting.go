@@ -32,6 +32,7 @@ type ISettingService interface {
 	GetFileManageAIInfo() (*dto.FileManageAIInfo, error)
 	GetFileHistorySettingInfo() (*response.FileHistorySettingInfo, error)
 	GetWebsiteDir() string
+	LoadHostDataDir() dto.HostDataDirInfo
 	Update(key, value string) error
 	UpdateTerminalAI(req dto.TerminalAIInfo) error
 	UpdateFileManageAI(req dto.FileManageAIInfo) error

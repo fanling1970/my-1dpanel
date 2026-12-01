@@ -325,7 +325,7 @@ onMounted(loadEnvironment);
     gap: 2px;
     margin-left: 8px;
     line-height: 18px;
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
     cursor: pointer;
     white-space: nowrap;
 }

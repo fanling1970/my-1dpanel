@@ -87,7 +87,7 @@ withDefaults(
     flex-shrink: 0;
     margin: 0;
     padding: 0 8px;
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
     border-color: var(--el-color-primary-light-7);
     background: var(--el-color-primary-light-9);
 }

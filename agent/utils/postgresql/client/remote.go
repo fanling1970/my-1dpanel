@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"database/sql"
@@ -69,52 +70,58 @@ func NewRemote(db Remote) *Remote {
 	return &db
 }
 func (r *Remote) Create(info CreateInfo) error {
-	if err := r.ExecSQL("CREATE DATABASE "+QuoteIdentifier(info.Name), info.Timeout); err != nil {
+	createSql := fmt.Sprintf("CREATE DATABASE \"%s\"", info.Name)
+	if err := r.ExecSQL(createSql, info.Timeout); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already exists") {
 			return buserr.New("ErrDatabaseIsExist")
 		}
 		return err
 	}
-	if info.Username == "" {
-		return nil
-	}
-	var err error
-	if info.ExistingUser {
-		if !info.SuperUser {
-			err = GrantUser(r, info.Name, info.Username, false)
-		}
-	} else {
-		err = r.CreateUser(info, false)
-	}
-	if err != nil {
-		if cleanupErr := r.ExecSQL("DROP DATABASE "+QuoteIdentifier(info.Name), info.Timeout); cleanupErr != nil {
-			return fmt.Errorf("%w; cleanup database: %v", err, cleanupErr)
-		}
+	if err := r.CreateUser(info, true); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (r *Remote) CreateUser(info CreateInfo, withDeleteDB bool) error {
-	privileges := "NOSUPERUSER"
-	if info.SuperUser {
-		privileges = "SUPERUSER"
-	}
-	statement := "CREATE USER " + QuoteIdentifier(info.Username) + " WITH " + privileges + " PASSWORD " + QuoteLiteral(info.Password)
-	if err := r.ExecSQL(statement, info.Timeout); err != nil {
+	createSql := fmt.Sprintf("CREATE USER \"%s\" WITH PASSWORD '%s'", info.Username, info.Password)
+	if err := r.ExecSQL(createSql, info.Timeout); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already exists") {
 			return buserr.New("ErrUserIsExist")
 		}
+		if withDeleteDB {
+			_ = r.Delete(DeleteInfo{
+				Name:        info.Name,
+				Username:    info.Username,
+				ForceDelete: true,
+				Timeout:     300})
+		}
 		return err
 	}
-	if info.Name != "" && !info.SuperUser {
-		if err := GrantUser(r, info.Name, info.Username, false); err != nil {
-			if cleanupErr := r.ExecSQL("DROP USER "+QuoteIdentifier(info.Username), info.Timeout); cleanupErr != nil {
-				return fmt.Errorf("%w; cleanup user: %v", err, cleanupErr)
+	if info.SuperUser {
+		if err := r.ChangePrivileges(Privileges{SuperUser: true, Username: info.Username, Timeout: info.Timeout}); err != nil {
+			if withDeleteDB {
+				_ = r.Delete(DeleteInfo{
+					Name:        info.Name,
+					Username:    info.Username,
+					ForceDelete: true,
+					Timeout:     300})
 			}
 			return err
 		}
 	}
+	grantSql := fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE \"%s\" TO \"%s\"", info.Name, info.Username)
+	if err := r.ExecSQL(grantSql, info.Timeout); err != nil {
+		if withDeleteDB {
+			_ = r.Delete(DeleteInfo{
+				Name:        info.Name,
+				Username:    info.Username,
+				ForceDelete: true,
+				Timeout:     300})
+		}
+		return err
+	}
+
 	return nil
 }
 
@@ -127,15 +134,12 @@ func (r *Remote) Delete(info DeleteInfo) error {
 		if inUse && !info.ForceDelete {
 			return buserr.WithDetail("ErrInUsed", info.Name, nil)
 		}
-		dropSql := "DROP DATABASE " + QuoteIdentifier(info.Name)
+		dropSql := fmt.Sprintf("DROP DATABASE \"%s\"", info.Name)
 		if err := r.ExecSQL(dropSql, info.Timeout); err != nil && !info.ForceDelete {
 			return fmt.Errorf("drop database failed, err: %v", err)
 		}
 	}
-	if info.Username == "" {
-		return nil
-	}
-	dropSql := "DROP USER " + QuoteIdentifier(info.Username)
+	dropSql := fmt.Sprintf("DROP USER \"%s\"", info.Username)
 	if err := r.ExecSQL(dropSql, info.Timeout); err != nil && !info.ForceDelete {
 		return fmt.Errorf("drop user failed, err: %v", err)
 	}
@@ -165,15 +169,15 @@ func (r *Remote) ChangePrivileges(info Privileges) error {
 	if !info.SuperUser {
 		super = "NOSUPERUSER"
 	}
-	return r.ExecSQL("ALTER USER "+QuoteIdentifier(info.Username)+" WITH "+super, info.Timeout)
+	return r.ExecSQL(fmt.Sprintf("ALTER USER \"%s\" WITH %s", info.Username, super), info.Timeout)
 }
 
 func (r *Remote) ChangePassword(info PasswordChangeInfo) error {
-	return r.ExecSQL("ALTER USER "+QuoteIdentifier(info.Username)+" WITH PASSWORD "+QuoteLiteral(info.Password), info.Timeout)
+	return r.ExecSQL(fmt.Sprintf("ALTER USER \"%s\" WITH ENCRYPTED PASSWORD '%s'", info.Username, info.Password), info.Timeout)
 }
 
 func (r *Remote) Backup(info BackupInfo) error {
-	if cmd.CheckIllegal(r.Password, r.Address, r.User) {
+	if cmd.CheckIllegal(r.Password, r.Address, r.User, info.Name) {
 		return buserr.New("ErrCmdIllegal")
 	}
 	imageTag, err := loadImageTag(info.Database)
@@ -209,7 +213,7 @@ func (r *Remote) Backup(info BackupInfo) error {
 		"--no-owner",
 		"-Fc",
 		"-U", r.User,
-		"-d", databaseConnectionString(info.Name),
+		info.Name,
 	)
 	backupCommand.Stdout = backupFile
 	stderr := &limitedBuffer{limit: maxPgDumpStderrCapture}
@@ -244,7 +248,7 @@ func (r *Remote) Backup(info BackupInfo) error {
 }
 
 func (r *Remote) Recover(info RecoverInfo) error {
-	if cmd.CheckIllegal(r.Password, r.Address, r.User) {
+	if cmd.CheckIllegal(r.Password, r.Address, r.User, info.Name, info.Username) {
 		return buserr.New("ErrCmdIllegal")
 	}
 	imageTag, err := loadImageTag(info.Database)
@@ -287,17 +291,34 @@ func (r *Remote) Recover(info RecoverInfo) error {
 		"--if-exists",
 		"--no-owner",
 		"-U", r.User,
-		"-d", databaseConnectionString(info.Name),
+		"-d", info.Name,
 		"--role="+info.Username,
 	)
 	recoverCommand.Stdin = restoreFile
-	logWriter := info.Task.Logger.Writer()
-	defer logWriter.Close()
-	stderr := &limitedBuffer{limit: maxPgDumpStderrCapture}
-	recoverCommand.Stdout = logWriter
-	recoverCommand.Stderr = io.MultiWriter(logWriter, stderr)
-	if err := recoverCommand.Run(); err != nil {
-		return fmt.Errorf("recover database %s failed, stderr: %s, err: %w", info.Name, strings.TrimSpace(stderr.String()), err)
+	pipe, _ := recoverCommand.StdoutPipe()
+	stderrPipe, _ := recoverCommand.StderrPipe()
+	defer pipe.Close()
+	defer stderrPipe.Close()
+	if err := recoverCommand.Start(); err != nil {
+		return err
+	}
+	reader := bufio.NewReader(pipe)
+	for {
+		readString, err := reader.ReadString('\n')
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			all, _ := io.ReadAll(stderrPipe)
+			global.LOG.Errorf("[PostgreSQL] DB:[%s] Recover Error: %s", info.Name, string(all))
+			return err
+		}
+		global.LOG.Infof("[PostgreSQL] DB:[%s] Restoring: %s", info.Name, readString)
+	}
+	if err := recoverCommand.Wait(); err != nil {
+		all, _ := io.ReadAll(stderrPipe)
+		global.LOG.Errorf("[PostgreSQL] DB:[%s] Recover Error: %s", info.Name, string(all))
+		return err
 	}
 
 	return nil
@@ -308,7 +329,7 @@ func (r *Remote) SyncDB() ([]SyncDBInfo, error) {
 	defer cancel()
 
 	var datas []SyncDBInfo
-	rows, err := r.Client.QueryContext(ctx, "SELECT datname FROM pg_database;")
+	rows, err := r.Client.Query("SELECT datname FROM pg_database;")
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +337,7 @@ func (r *Remote) SyncDB() ([]SyncDBInfo, error) {
 	for rows.Next() {
 		var dbName string
 		if err := rows.Scan(&dbName); err != nil {
-			return nil, err
+			continue
 		}
 		if len(dbName) == 0 || dbName == "template1" || dbName == "template0" || dbName == r.User {
 			continue
@@ -325,9 +346,6 @@ func (r *Remote) SyncDB() ([]SyncDBInfo, error) {
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, buserr.New("ErrExecTimeOut")
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	return datas, nil
 }

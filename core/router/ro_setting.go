@@ -45,6 +45,7 @@ func (s *SettingRouter) InitRouter(Router *gin.RouterGroup) {
 		settingRouter.GET("/apps/store/config", baseApi.GetAppstoreConfig)
 		settingRouter.GET("/memo", baseApi.GetMemo)
 		settingRouter.POST("/memo", baseApi.UpdateMemo)
+		settingRouter.POST("/theme/upload", baseApi.UploadThemeAsset)
 	}
 
 	internalRouter := Router.Group("settings")

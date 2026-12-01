@@ -78,18 +78,6 @@ func (c Client) Close() {
 	_ = c.cli.Close()
 }
 
-// ContainerStateError may be empty when the application itself exits unsuccessfully.
-func (c Client) ContainerStateError(ctx context.Context, containerID string) (string, error) {
-	info, err := c.cli.ContainerInspect(ctx, containerID)
-	if err != nil {
-		return "", err
-	}
-	if info.ContainerJSONBase == nil || info.State == nil {
-		return "", nil
-	}
-	return info.State.Error, nil
-}
-
 func (c Client) ListContainersByName(names []string) ([]container.Summary, error) {
 	var (
 		options  container.ListOptions
@@ -152,6 +140,10 @@ func (c Client) ImageExists(imageID string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+func (c Client) TagImage(ctx context.Context, source, target string) error {
+	return c.cli.ImageTag(ctx, source, target)
 }
 
 func (c Client) GetImageIDByName(imageName string) (string, error) {
@@ -371,10 +363,65 @@ func (c Client) PullImageWithProcessContext(ctx context.Context, task *task.Task
 func logProcess(progress map[string]interface{}, task *task.Task) {
 	status, _ := progress["status"].(string)
 	id, _ := progress["id"].(string)
-	progressItem, _ := progress["progress"].(string)
-	progressStr := ""
-	progressStr = fmt.Sprintf("%s %s %s", status, id, progressItem)
-	_ = setLog(id, progressStr, task)
+	line := status
+	if id != "" {
+		line = fmt.Sprintf("%s %s", status, id)
+	}
+	percentAdded := false
+	if detail, ok := progress["progressDetail"].(map[string]interface{}); ok {
+		current, _ := detail["current"].(float64)
+		total, _ := detail["total"].(float64)
+		if total > 0 {
+			line = fmt.Sprintf("%s %s", line, formatPullProgress(current, total))
+			percentAdded = true
+		}
+	}
+	if !percentAdded {
+		if progressItem, ok := progress["progress"].(string); ok && strings.TrimSpace(progressItem) != "" {
+			line = fmt.Sprintf("%s %s", line, progressItem)
+		}
+	}
+	if id == "" {
+		task.Log(line)
+		return
+	}
+	_ = setLog(id, line, task)
+}
+
+func formatPullProgress(current, total float64) string {
+	const barWidth = 20
+	percent := current / total * 100
+	if percent < 0 {
+		percent = 0
+	}
+	if percent > 100 {
+		percent = 100
+	}
+	filled := int(percent / 100 * float64(barWidth))
+	return fmt.Sprintf(
+		"[%s%s] %s/%s %.1f%%",
+		strings.Repeat("=", filled),
+		strings.Repeat("-", barWidth-filled),
+		formatPullSize(current),
+		formatPullSize(total),
+		percent,
+	)
+}
+
+func formatPullSize(size float64) string {
+	if size <= 0 {
+		return "0B"
+	}
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	index := 0
+	for size >= 1024 && index < len(units)-1 {
+		size /= 1024
+		index++
+	}
+	if index == 0 {
+		return fmt.Sprintf("%dB", int(size))
+	}
+	return fmt.Sprintf("%.2f%s", size, units[index])
 }
 
 func PullImage(imageName string) error {
@@ -387,6 +434,20 @@ func PullImage(imageName string) error {
 	if authStr, ok := RegistryAuthForImage(imageName); ok {
 		options.RegistryAuth = authStr
 	}
+	out, err := cli.ImagePull(context.Background(), imageName, options)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	return handlePullImageProcess(out, nil)
+}
+
+func PullImageWithOptions(imageName string, options image.PullOptions) error {
+	cli, err := NewDockerClient()
+	if err != nil {
+		return err
+	}
+	defer cli.Close()
 	out, err := cli.ImagePull(context.Background(), imageName, options)
 	if err != nil {
 		return err

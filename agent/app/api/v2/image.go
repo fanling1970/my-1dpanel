@@ -208,6 +208,30 @@ func (b *BaseApi) ImageTag(c *gin.Context) {
 }
 
 // @Tags Container Image
+// @Summary Inspect image
+// @Accept json
+// @Param request body dto.ImageInspectReq true "request"
+// @Produce json
+// @Success 200 {object} dto.ImageInspectInfo
+// @Security ApiKeyAuth
+// @Security Timestamp
+// @Router /containers/image/inspect [post]
+func (b *BaseApi) ImageInspect(c *gin.Context) {
+	var req dto.ImageInspectReq
+	if err := helper.CheckBindAndValidate(&req, c); err != nil {
+		return
+	}
+
+	info, err := imageService.Inspect(req)
+	if err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+
+	helper.SuccessWithData(c, info)
+}
+
+// @Tags Container Image
 // @Summary Load image
 // @Accept json
 // @Param request body dto.ImageLoad true "request"

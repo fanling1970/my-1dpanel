@@ -26,6 +26,12 @@ func InitAgentDB() {
 func agentDBMigrations() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		migrations.AddTable,
+		migrations.AddSiteMonitorTable,
+		migrations.AddSiteMonitorLogTables,
+		migrations.AddTamperTable,
+		migrations.AddTamperBackupFields,
+		migrations.AddTamperWebsiteFields,
+		migrations.AddWafTables,
 		migrations.AddMonitorTable,
 		migrations.InitSetting,
 		migrations.InitImageRepo,
@@ -122,10 +128,10 @@ func agentDBMigrations() []*gormigrate.Migration {
 		migrations.AddAgentAccountVerificationResult,
 		migrations.AddAgentAccountType,
 		migrations.AddGPUGroup,
-		migrations.AddAgentAccountStatus,
-		migrations.AddVMDataStoragePools,
-		migrations.AddSSLSyncDir,
-		migrations.AddOllamaModelDescription,
+		migrations.AddComposeDescription,
+		migrations.AddContainerImageIgnoreUpdate,
+		migrations.AddImageRepoAccelerateUrl,
+		migrations.AddCronjobContainerOperation,
 	}
 }
 

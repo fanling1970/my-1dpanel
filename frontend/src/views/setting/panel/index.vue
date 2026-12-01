@@ -9,7 +9,7 @@
                             <el-form-item :label="$t('setting.theme')" prop="theme">
                                 <div class="flex justify-center items-center sm:gap-6 gap-2">
                                     <div class="sm:contents hidden">
-                                        <el-radio-group @change="onSave('Theme', form.theme)" v-model="form.theme">
+                                        <el-radio-group @change="onThemeChange" v-model="form.theme">
                                             <el-radio-button value="light">
                                                 <span>{{ $t('setting.light') }}</span>
                                             </el-radio-button>
@@ -19,10 +19,13 @@
                                             <el-radio-button value="auto">
                                                 <span>{{ $t('setting.auto') }}</span>
                                             </el-radio-button>
+                                            <el-radio-button value="custom">
+                                                <span>{{ $t('setting.customColor') }}</span>
+                                            </el-radio-button>
                                         </el-radio-group>
                                     </div>
                                     <div class="sm:hidden block w-32 !h-[33.5px]">
-                                        <el-select @change="onSave('Theme', form.theme)" v-model="form.theme">
+                                        <el-select @change="onThemeChange" v-model="form.theme">
                                             <el-option key="light" value="light" :label="$t('setting.light')">
                                                 {{ $t('setting.light') }}
                                             </el-option>
@@ -32,10 +35,14 @@
                                             <el-option key="auto" value="auto" :label="$t('setting.auto')">
                                                 {{ $t('setting.auto') }}
                                             </el-option>
+                                            <el-option key="custom" value="custom" :label="$t('setting.customColor')">
+                                                {{ $t('setting.customColor') }}
+                                            </el-option>
                                         </el-select>
                                     </div>
                                     <div>
                                         <el-button
+                                            v-if="isXpackOrEE"
                                             @click="onChangeThemeColor"
                                             icon="Setting"
                                             class="!h-[32px] sm:!h-[33.5px]"
@@ -44,6 +51,28 @@
                                         </el-button>
                                     </div>
                                 </div>
+                            </el-form-item>
+
+                            <el-form-item :label="$t('setting.baseThemeStyle')">
+                                <el-radio-group :model-value="'config'">
+                                    <el-radio-button value="restore" @click="onRestoreBaseTheme">
+                                        <span>{{ $t('setting.themeRestoreDefault') }}</span>
+                                    </el-radio-button>
+                                    <el-radio-button value="config" @click="onOpenBaseTheme">
+                                        <span>{{ $t('commons.button.set') }}</span>
+                                    </el-radio-button>
+                                </el-radio-group>
+                            </el-form-item>
+
+                            <el-form-item :label="$t('setting.customThemeStyle')">
+                                <el-radio-group :model-value="'config'">
+                                    <el-radio-button value="restore" @click="onRestoreCustomTheme">
+                                        <span>{{ $t('setting.themeRestoreDefault') }}</span>
+                                    </el-radio-button>
+                                    <el-radio-button value="config" @click="onOpenCustomTheme">
+                                        <span>{{ $t('commons.button.set') }}</span>
+                                    </el-radio-button>
+                                </el-radio-group>
                             </el-form-item>
 
                             <el-form-item :label="$t('setting.menuTabs')" prop="menuTabs">
@@ -193,20 +222,86 @@
         <HideMenu ref="hideMenuRef" @search="search()" />
         <CacheSettings ref="cacheRef" />
         <ThemeColor ref="themeColorRef" />
+        <ThemeBase ref="themeBaseRef" @theme-change="onBaseThemeChange" />
+        <ThemeCustom ref="themeCustomRef" @theme-change="onBaseThemeChange" />
         <Watermark ref="watermarkRef" @search="search()" />
         <Edition ref="editionRef" @search="search()" />
+
+        <el-dialog
+            v-model="customColorDialog"
+            :title="$t('setting.customColor')"
+            width="460px"
+            append-to-body
+            @closed="onCustomColorCancel"
+        >
+            <div class="custom-color-body">
+                <div class="custom-color-label">{{ $t('setting.customColorMode') }}</div>
+                <el-radio-group v-model="customColorMode">
+                    <el-radio-button value="dark">{{ $t('setting.customColorDarkBase') }}</el-radio-button>
+                    <el-radio-button value="light">{{ $t('setting.customColorLightBase') }}</el-radio-button>
+                    <el-radio-button value="solid">{{ $t('setting.customColorSolidBase') }}</el-radio-button>
+                </el-radio-group>
+                <div class="custom-color-label">{{ $t('setting.customColorBase') }}</div>
+                <div class="custom-color-picker-row">
+                    <el-color-picker v-model="customColorValue" :predefine="customPresetColors" />
+                    <el-input v-model="customColorValue" />
+                </div>
+                <div class="custom-color-help">{{ $t('setting.customColorHelper') }}</div>
+                <div class="custom-color-preview">
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-color-primary'] }" />
+                        <span>{{ $t('setting.brandColor') }}</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-project-bg-color'] }" />
+                        <span>{{ $t('setting.projectBgColor') }}</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-window-bg-color'] }" />
+                        <span>{{ $t('setting.mainBgColor') }}</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-popup-bg-color'] }" />
+                        <span>{{ $t('setting.popupBgColor') }}</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-text-color'] }" />
+                        <span>{{ $t('setting.baseTextColor') }}</span>
+                    </div>
+                    <div class="preview-item">
+                        <span class="preview-swatch" :style="{ background: palette['--panel-link-text-color'] }" />
+                        <span>{{ $t('setting.linkTextColor') }}</span>
+                    </div>
+                </div>
+            </div>
+            <template #footer>
+                <el-button @click="customColorDialog = false">{{ $t('commons.button.cancel') }}</el-button>
+                <el-button type="primary" :loading="customColorSaving" @click="onCustomColorConfirm">
+                    {{ $t('commons.button.confirm') }}
+                </el-button>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
 <script lang="ts" setup>
 import { applyPanelCacheSettings } from '@/utils/panel-cache';
-import { ref, reactive, onMounted } from 'vue';
+import { computed, ref, reactive, onMounted } from 'vue';
 import { ElForm, ElMessageBox } from 'element-plus';
 import { getSettingInfo, updateSetting, getSystemAvailable, getAgentSettingInfo } from '@/api/modules/setting';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 import { useTheme } from '@/global/use-theme';
 import { MsgSuccess } from '@/utils/message';
 import ThemeColor from '@/views/setting/panel/theme-color/index.vue';
+import ThemeBase from '@/views/setting/panel/theme-base/index.vue';
+import ThemeCustom from '@/views/setting/panel/theme-custom/index.vue';
+import {
+    applyPanelTheme,
+    applyPanelThemeSetting,
+    defaultPanelTheme,
+    deriveThemePalette,
+    normalizePanelTheme,
+} from '@/utils/panel-theme';
 import Watermark from '@/views/setting/panel/watermark/index.vue';
 import Edition from '@/views/setting/panel/edition/index.vue';
 import Timeout from '@/views/setting/panel/timeout/index.vue';
@@ -236,6 +331,27 @@ const {
 } = useGlobalStore();
 
 const loading = ref(false);
+const customColorDialog = ref(false);
+const customColorValue = ref(defaultPanelTheme.customColor);
+const customColorMode = ref<'dark' | 'light' | 'solid'>('dark');
+const customColorSaving = ref(false);
+const palette = computed(() => deriveThemePalette(customColorValue.value, customColorMode.value));
+const customPresetColors = [
+    '#3d8eff',
+    '#2f6bff',
+    '#00b8a9',
+    '#4caf50',
+    '#8bc34a',
+    '#ffb020',
+    '#ff7a45',
+    '#ff5252',
+    '#e2324f',
+    '#b39ddb',
+    '#7c4dff',
+    '#26c6da',
+    '#607d8b',
+    '#795548',
+];
 
 const { switchTheme } = useTheme();
 
@@ -285,6 +401,8 @@ const hideMenuRef = ref();
 const cacheRef = ref();
 const watermarkRef = ref();
 const themeColorRef = ref();
+const themeBaseRef = ref();
+const themeCustomRef = ref();
 const editionRef = ref();
 const unset = ref(i18n.global.t('setting.unSetting'));
 
@@ -317,6 +435,7 @@ const search = async () => {
     form.menuAccordion = res.data.menuAccordion || 'Disable';
     menuAccordion.value = form.menuAccordion === 'Enable';
     applyPanelCacheSettings(res.data.panelCache);
+    applyPanelThemeSetting(res.data.panelTheme);
     form.panelName = res.data.panelName;
     form.language = res.data.language;
     form.sessionTimeout = Number(res.data.sessionTimeout || 0);
@@ -359,9 +478,6 @@ const search = async () => {
         form.proxyDocker = proxyDockerRes?.data?.proxyDocker || '';
     } else {
         themeConfig.value.theme = form.theme;
-        const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
-        form.themeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
-        themeConfig.value.themeColor = themeConfig.value.themeColor || defaultThemeColor;
     }
 };
 
@@ -403,9 +519,28 @@ const runtimeEnvLabel = () => {
     return `${editionLabel} / ${docSourceLabel}`;
 };
 
+const onOpenBaseTheme = () => {
+    themeBaseRef.value.acceptParams(globalStore.panelTheme);
+};
+
+const onRestoreBaseTheme = () => {
+    themeBaseRef.value.restoreDefault();
+};
+
+const onBaseThemeChange = (skin: string) => {
+    form.theme = skin;
+};
+
+const onOpenCustomTheme = () => {
+    themeCustomRef.value.acceptParams(globalStore.panelTheme);
+};
+
+const onRestoreCustomTheme = () => {
+    themeCustomRef.value.restoreDefault();
+};
+
 const onChangeThemeColor = () => {
-    const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
-    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
+    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor);
     themeColorRef.value.acceptParams({ themeColor: themeColor, theme: themeConfig.value.theme });
 };
 
@@ -437,23 +572,67 @@ const onChangeWatermark = async () => {
         });
 };
 
+const onThemeChange = (val: string) => {
+    if (val === 'custom') {
+        const current = normalizePanelTheme(globalStore.panelTheme);
+        customColorValue.value = current.customColor || defaultPanelTheme.customColor;
+        customColorMode.value = current.customColorMode;
+        customColorDialog.value = true;
+        return;
+    }
+    onSave('Theme', val);
+};
+
+const onCustomColorCancel = () => {
+    if (themeConfig.value.theme !== 'custom') {
+        form.theme = themeConfig.value.theme;
+    }
+};
+
+const onCustomColorConfirm = async () => {
+    if (!/^#[0-9a-fA-F]{6}$/.test(customColorValue.value)) {
+        return;
+    }
+    const theme = normalizePanelTheme(globalStore.panelTheme);
+    theme.skin = 'custom';
+    theme.customColor = customColorValue.value;
+    theme.customColorMode = customColorMode.value;
+    customColorSaving.value = true;
+    try {
+        await updateSetting({ key: 'PanelTheme', value: JSON.stringify(theme) });
+        globalStore.panelTheme = theme;
+        applyPanelTheme(theme);
+        await onSave('Theme', 'custom');
+        customColorDialog.value = false;
+        MsgSuccess(i18n.global.t('commons.msg.operationSuccess'));
+    } finally {
+        customColorSaving.value = false;
+    }
+};
+
 const handleThemeChange = async (val: string) => {
     localStorage.removeItem(codeEditorThemeStorageKey);
     themeConfig.value.theme = val;
+    const panelTheme = normalizePanelTheme(globalStore.panelTheme);
+    panelTheme.skin = val as typeof panelTheme.skin;
+    globalStore.panelTheme = panelTheme;
+    applyPanelTheme(panelTheme);
     switchTheme();
-    const defaultThemeColor = '{"light":"#005eeb","dark":"#F0BE96"}';
-    const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor || defaultThemeColor);
-    let color: string;
-    if (val === 'auto') {
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
-        color = prefersDark.matches ? themeColor.dark : themeColor.light;
-    } else {
-        color = val === 'dark' ? themeColor.dark : themeColor.light;
-    }
-    themeConfig.value.primary = color;
-    setPrimaryColor(color);
     if (isXpackOrEE.value) {
-        await updateXpackSettingByKey('Theme', val).catch(() => {});
+        await updateXpackSettingByKey('Theme', val);
+        if (val === 'custom') {
+            return;
+        }
+        let color: string;
+        const themeColor: ThemeColor = JSON.parse(themeConfig.value.themeColor);
+        if (val === 'auto') {
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+            color = prefersDark.matches ? themeColor.dark : themeColor.light;
+        } else {
+            color = val === 'dark' ? themeColor.dark : themeColor.light;
+        }
+        themeConfig.value.primary = color;
+        setPrimaryColor(color);
     }
 };
 const onSave = async (key: string, val: any) => {
@@ -498,5 +677,53 @@ onMounted(() => {
 <style scoped lang="scss">
 :deep(.el-radio-group) {
     min-width: max-content;
+}
+.custom-color-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.custom-color-label {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+}
+.custom-color-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.custom-color-picker-row :deep(.el-color-picker__trigger) {
+    width: 40px;
+    height: 40px;
+}
+.custom-color-picker-row :deep(.el-input) {
+    width: 160px;
+}
+.custom-color-help {
+    margin: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    line-height: 1.6;
+}
+.custom-color-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid var(--el-border-color);
+    border-radius: 6px;
+}
+.preview-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+}
+.preview-swatch {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid var(--el-border-color);
 }
 </style>

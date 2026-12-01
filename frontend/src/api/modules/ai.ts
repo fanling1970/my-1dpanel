@@ -1,14 +1,11 @@
 import { AI } from '@/api/interface/ai';
 import { App } from '@/api/interface/app';
 import http from '@/api';
-import { DescriptionUpdate, ResPage, SearchWithPage } from '../interface';
+import { ResPage, SearchWithPage } from '../interface';
 import { TimeoutEnum } from '@/enums/http-enum';
 
-export const updateOllamaModelDescription = (params: DescriptionUpdate) => {
-    return http.post(`/ai/ollama/model/description`, params);
-};
-export const createOllamaModel = (name: string, taskID: string, description = '') => {
-    return http.post(`/ai/ollama/model`, { name: name, taskID: taskID, description });
+export const createOllamaModel = (name: string, taskID: string) => {
+    return http.post(`/ai/ollama/model`, { name: name, taskID: taskID });
 };
 export const recreateOllamaModel = (name: string, taskID: string) => {
     return http.post(`/ai/ollama/model/recreate`, { name: name, taskID: taskID });
@@ -270,7 +267,7 @@ export const updateAgentAccountModel = (req: AI.AgentAccountModelUpdateReq) => {
 
 export const verifyAgentAccount = (req: { id: number }, currentNode: string) => {
     return http.postWithConfig(`/ai/accounts/verify`, req, {
-        timeout: 20_000,
+        timeout: TimeoutEnum.T_60S,
         errorMessageMode: 'manual',
         headers: { CurrentNode: currentNode },
     });

@@ -52,7 +52,6 @@ export namespace AI {
     export type AgentType = 'openclaw' | 'copaw' | 'hermes-agent' | 'deepseek-harness' | 'octop';
 
     export interface OllamaModelInfo {
-        description: string;
         id: number;
         name: string;
         size: string;
@@ -796,7 +795,7 @@ export namespace AI {
         apiType: string;
         authMode: string;
         verifyModel: string;
-        status: string;
+        verified: boolean;
         validateAvailability: boolean;
         verifiedAt?: string | null;
         verifyError?: string;

@@ -297,6 +297,7 @@ type BatchDelete struct {
 
 type ComposeInfo struct {
 	Name              string             `json:"name"`
+	Description       string             `json:"description"`
 	CreatedAt         string             `json:"createdAt"`
 	CreatedBy         string             `json:"createdBy"`
 	ContainerCount    int                `json:"containerCount"`
@@ -317,15 +318,17 @@ type ComposeContainer struct {
 	Ports       []string `json:"ports"`
 }
 type ComposeCreate struct {
-	TaskID    string `json:"taskID"`
-	Name      string `json:"name"`
-	DirName   string `json:"dirName"`
-	From      string `json:"from" validate:"required,oneof=edit path template"`
-	File      string `json:"file"`
-	Path      string `json:"path"`
-	Template  uint   `json:"template"`
-	Env       string `json:"env"`
-	ForcePull bool   `json:"forcePull"`
+	TaskID      string `json:"taskID"`
+	Name        string `json:"name"`
+	DirName     string `json:"dirName"`
+	Description string `json:"description"`
+	From        string `json:"from" validate:"required,oneof=edit path template"`
+	File        string `json:"file"`
+	Path        string `json:"path"`
+	Template    uint   `json:"template"`
+	Env         string `json:"env"`
+	ForcePull   bool   `json:"forcePull"`
+	OnlySave    bool   `json:"onlySave"`
 }
 type ComposeOperation struct {
 	Name      string `json:"name" validate:"required"`
@@ -335,13 +338,15 @@ type ComposeOperation struct {
 	Force     bool   `json:"force"`
 }
 type ComposeUpdate struct {
-	TaskID     string `json:"taskID"`
-	Name       string `json:"name" validate:"required"`
-	Path       string `json:"path" validate:"required"`
-	DetailPath string `json:"detailPath"`
-	Content    string `json:"content" validate:"required"`
-	Env        string `json:"env"`
-	ForcePull  bool   `json:"forcePull"`
+	TaskID      string `json:"taskID"`
+	Name        string `json:"name" validate:"required"`
+	Path        string `json:"path" validate:"required"`
+	DetailPath  string `json:"detailPath"`
+	Content     string `json:"content" validate:"required"`
+	Env         string `json:"env"`
+	ForcePull   bool   `json:"forcePull"`
+	OnlySave    bool   `json:"onlySave"`
+	Description string `json:"description"`
 }
 type ComposePin struct {
 	Name     string `json:"name" validate:"required"`

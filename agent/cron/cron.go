@@ -53,6 +53,17 @@ func Run() {
 	if _, err := global.Cron.AddJob("@daily", job.NewWebsiteJob()); err != nil {
 		global.LOG.Errorf("can not add  website corn job: %s", err.Error())
 	}
+	siteMonitorService := service.NewISiteMonitorService()
+	if _, err := global.Cron.AddFunc("@every 30s", siteMonitorService.RunChecks); err != nil {
+		global.LOG.Errorf("can not add site monitor cron job: %s", err.Error())
+	}
+	if _, err := global.Cron.AddFunc("@every 1m", siteMonitorService.CollectLogs); err != nil {
+		global.LOG.Errorf("can not add site monitor log cron job: %s", err.Error())
+	}
+	tamperService := service.NewITamperService()
+	if _, err := global.Cron.AddFunc("@every 10m", tamperService.RunChecks); err != nil {
+		global.LOG.Errorf("can not add tamper cron job: %s", err.Error())
+	}
 	if _, err := global.Cron.AddJob("0 */6 * * *", job.NewSSLJob()); err != nil {
 		global.LOG.Errorf("can not add  ssl corn job: %s", err.Error())
 	}

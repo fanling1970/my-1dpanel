@@ -38,6 +38,6 @@ export const getHttpsStatus = () => {
     return http.get<Nginx.NginxHttpsStatus>(`/openresty/https`);
 };
 
-export const operateHttps = (req: Nginx.NginxHttpsOperateReq) => {
+export const operateHttps = (req: Nginx.NginxOperateReq) => {
     return http.post(`/openresty/https`, req);
 };

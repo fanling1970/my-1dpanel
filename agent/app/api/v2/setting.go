@@ -185,6 +185,16 @@ func (b *BaseApi) LoadBaseDir(c *gin.Context) {
 }
 
 // @Tags System Setting
+// @Summary Load host data dir
+// @Success 200 {object} dto.HostDataDirInfo
+// @Security ApiKeyAuth
+// @Security Timestamp
+// @Router /settings/host-datadir [get]
+func (b *BaseApi) LoadHostDataDir(c *gin.Context) {
+	helper.SuccessWithData(c, settingService.LoadHostDataDir())
+}
+
+// @Tags System Setting
 // @Summary Load local conn
 // @Success 200 {object} dto.SSHConnData
 // @Security ApiKeyAuth

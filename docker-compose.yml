@@ -1,0 +1,26 @@
+services:
+  1panel:
+    image: ghcr.io/fanling1970/1panel:arm64
+    platform: linux/arm64
+    container_name: 1panel
+    restart: unless-stopped
+    # 1Panel 直接管理宿主机端口与系统服务，使用 host 网络；
+    # 面板随后通过 http://<设备IP>:9999 访问，无需端口映射。
+    network_mode: host
+    # 管理防火墙、系统服务、宿主机文件等需要特权。
+    privileged: true
+    # 给 core/agent 留出优雅退出时间（入口脚本会先停 core 再停 agent）。
+    stop_grace_period: 30s
+    environment:
+      # 日志与任务使用的时间区
+      - TZ=Asia/Shanghai
+    volumes:
+      # 面板数据（数据库、日志、应用、compose 文件）持久化
+      - 1panel-data:/opt/1panel
+      # 容器管理依赖宿主机 Docker
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 文件管理默认展示路由器宿主机根目录；容器自身文件在 /ahost
+      - /:/hostfs
+
+volumes:
+  1panel-data:

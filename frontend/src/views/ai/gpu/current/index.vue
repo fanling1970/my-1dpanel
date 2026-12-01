@@ -1824,7 +1824,7 @@ onBeforeUnmount(invalidateRequest);
             color: var(--el-text-color-regular);
             &:hover,
             &:focus-visible {
-                color: var(--el-color-primary);
+                color: var(--panel-link-text-color);
             }
         }
     }

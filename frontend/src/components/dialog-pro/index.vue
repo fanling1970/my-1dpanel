@@ -3,7 +3,8 @@
         :title="title"
         v-model="dialogVisible"
         :destroy-on-close="true"
-        :close-on-click-modal="closeOnClickModal"
+        :close-on-click-modal="maskClose"
+        :close-on-press-escape="closeOnPressEscape"
         :show-close="showClose"
         :width="size"
         append-to-body
@@ -32,6 +33,7 @@
 
 <script lang="ts" setup>
 import { computed, useSlots } from 'vue';
+import { getPanelTheme, useDoubleClickModalClose } from '@/utils/panel-theme';
 defineOptions({ name: 'DialogPro' });
 
 const props = defineProps({
@@ -42,7 +44,7 @@ const props = defineProps({
     },
     closeOnClickModal: {
         type: Boolean,
-        default: false,
+        default: undefined,
     },
     size: {
         type: String,
@@ -89,6 +91,22 @@ const dialogVisible = computed({
         emit('update:modelValue', value);
     },
 });
+
+const maskClose = computed(() => {
+    if (props.closeOnClickModal !== undefined) {
+        return props.closeOnClickModal;
+    }
+    return getPanelTheme().closeLayer === 'single';
+});
+const closeOnPressEscape = computed(() => getPanelTheme().escClose);
+
+useDoubleClickModalClose(
+    () => props.modelValue,
+    () => {
+        emit('close');
+        dialogVisible.value = false;
+    },
+);
 
 const handleBeforeClose = () => {
     emit('close');

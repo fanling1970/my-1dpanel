@@ -32,6 +32,10 @@ type Cronjob struct {
 	SnapshotRule   string `json:"snapshotRule"`
 	ExclusionRules string `json:"exclusionRules"`
 
+	ContainerTargetType string `json:"containerTargetType"`
+	ContainerTargetName string `json:"containerTargetName"`
+	ContainerOperation  string `json:"containerOperation"`
+
 	SourceAccountIDs  string `json:"sourceAccountIDs"`
 	DownloadAccountID uint   `json:"downloadAccountID"`
 	RetryTimes        uint   `json:"retryTimes"`

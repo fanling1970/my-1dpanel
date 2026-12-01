@@ -122,12 +122,7 @@
                                 :visible-count="1"
                             >
                                 <template v-if="!row.appInstallId" #footer>
-                                    <el-button
-                                        link
-                                        type="primary"
-                                        :disabled="row.status === 'Waiting'"
-                                        @click="poolRef.open(row)"
-                                    >
+                                    <el-button link type="primary" @click="poolRef.open(row)">
                                         {{ $t('aiTools.agents.modelPool') }}
                                     </el-button>
                                 </template>
@@ -135,7 +130,7 @@
                             <span v-if="!row.models?.length">—</span>
                         </template>
                     </el-table-column>
-                    <el-table-column prop="status" :label="$t('aiTools.model.connectionStatus')" min-width="130">
+                    <el-table-column prop="verified" :label="$t('aiTools.model.connectionStatus')" min-width="130">
                         <template #default="{ row }">
                             <div class="verification-status">
                                 <el-tooltip
@@ -169,7 +164,7 @@
                                         type="primary"
                                         :icon="RefreshRight"
                                         :aria-label="$t('aiTools.model.reverify')"
-                                        :disabled="row.status === 'Waiting'"
+                                        :disabled="verifyingAccounts.has(`${currentNode}:${row.id}`)"
                                         @click="verifyTarget = { account: row, node: currentNode }"
                                     />
                                 </el-tooltip>
@@ -184,16 +179,6 @@
                     >
                         <template #default="{ row }">
                             {{ row.baseUrl || '—' }}
-                        </template>
-                    </el-table-column>
-                    <el-table-column
-                        prop="remark"
-                        :label="$t('commons.table.description')"
-                        min-width="180"
-                        show-overflow-tooltip
-                    >
-                        <template #default="{ row }">
-                            {{ row.remark || '—' }}
                         </template>
                     </el-table-column>
                     <el-table-column
@@ -263,7 +248,7 @@
             :model-value="true"
             :account="detailAccount"
             :status="connectionStatus(detailAccount)"
-            :verifying="detailAccount.status === 'Waiting'"
+            :verifying="verifyingAccounts.has(`${currentNode}:${detailAccount.id}`)"
             @update:model-value="!$event && (detailAccountID = undefined)"
             @edit="createRef.openAccount(detailAccount)"
             @models="poolRef.open(detailAccount)"
@@ -306,6 +291,7 @@ const createRef = ref();
 const poolRef = ref();
 const chatRef = ref<InstanceType<typeof ModelChat>>();
 const loading = ref(false);
+const verifyingAccounts = reactive(new Set<string>());
 const verifyTarget = ref<{ account: AI.AgentAccountItem; node: string }>();
 const verifyDialogVisible = computed({
     get: () => Boolean(verifyTarget.value),
@@ -423,18 +409,18 @@ const search = async () => {
 };
 
 const connectionStatus = (row: AI.AgentAccountItem) => {
-    if (row.status === 'Waiting') {
+    if (verifyingAccounts.has(`${currentNode.value}:${row.id}`)) {
         return { type: 'info' as const, label: i18n.global.t('aiTools.model.verifying') };
     }
     if (!row.validateAvailability) {
         return { type: 'success' as const, label: i18n.global.t('aiTools.agents.verifySkipped') };
     }
-    if (row.status === 'Failed') {
+    if (row.verifyError) {
         return { type: 'danger' as const, label: i18n.global.t('aiTools.model.verifyFailed') };
     }
     return {
-        type: row.status === 'Success' ? ('success' as const) : ('warning' as const),
-        label: i18n.global.t(row.status === 'Success' ? 'aiTools.agents.verified' : 'aiTools.model.unverified'),
+        type: row.verified ? ('success' as const) : ('warning' as const),
+        label: i18n.global.t(row.verified ? 'aiTools.agents.verified' : 'aiTools.model.unverified'),
     };
 };
 
@@ -442,16 +428,17 @@ const verifyAccount = async () => {
     if (!verifyTarget.value) return;
     const { account: row, node } = verifyTarget.value;
     verifyTarget.value = undefined;
-    if (!row.validateAvailability || currentNode.value !== node || !isCurrentPage.value || row.status === 'Waiting')
+    const key = `${node}:${row.id}`;
+    if (!row.validateAvailability || currentNode.value !== node || !isCurrentPage.value || verifyingAccounts.has(key))
         return;
-    row.status = 'Waiting';
-    row.verifyError = '';
+    verifyingAccounts.add(key);
     try {
         await verifyAgentAccount({ id: row.id }, node);
         MsgSuccess(i18n.global.t('aiTools.agents.verified'));
     } catch (error: any) {
         MsgError(String(error?.response?.data?.message || error?.message || i18n.global.t('commons.res.commonError')));
     } finally {
+        verifyingAccounts.delete(key);
         if (currentNode.value === node) await search();
     }
 };
@@ -476,18 +463,16 @@ const accountButtons = [
     {
         label: i18n.global.t('commons.button.edit'),
         permission: true,
-        disabled: (row: AI.AgentAccountItem) => row.status === 'Waiting',
         click: (row: AI.AgentAccountItem) => createRef.value.openAccount(row),
     },
     {
         label: i18n.global.t('aiTools.agents.modelPool'),
-        disabled: (row: AI.AgentAccountItem) => row.provider === 'vllm' || row.status === 'Waiting',
+        disabled: (row: AI.AgentAccountItem) => row.provider === 'vllm',
         click: (row: AI.AgentAccountItem) => poolRef.value.open(row),
     },
     {
         label: i18n.global.t('commons.button.delete'),
         permission: true,
-        disabled: (row: AI.AgentAccountItem) => row.status === 'Waiting',
         click: async (row: AI.AgentAccountItem) => {
             await ElMessageBox.confirm(
                 i18n.global.t('commons.msg.delete', [row.name]),

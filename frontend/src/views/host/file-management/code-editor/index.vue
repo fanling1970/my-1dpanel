@@ -409,9 +409,41 @@
                                 :on-remove-all-tab="removeAllTab"
                                 :on-remove-other-tab="removeOtherTab"
                             ></CodeTabs>
-                            <div ref="codeBox" class="code-box relative">
+                            <div ref="codeBox" class="code-box relative" data-build="20261123a">
                                 <div class="flex justify-center items-center h-full" v-if="fileTabs.length === 0">
                                     <el-empty :image="noUpdateImage" />
+                                </div>
+                            </div>
+                            <div
+                                v-if="editorContextMenu.visible"
+                                class="tree-context-menu"
+                                :style="{ left: `${editorContextMenu.x}px`, top: `${editorContextMenu.y}px` }"
+                                @click.stop
+                                @contextmenu.prevent
+                            >
+                                <div
+                                    class="tree-context-menu__item"
+                                    :class="{ 'is-disabled': !editorContextMenu.canCut }"
+                                    @click="runEditorMenu('cut')"
+                                >
+                                    {{ $t('file.cut') }}
+                                </div>
+                                <div
+                                    class="tree-context-menu__item"
+                                    :class="{ 'is-disabled': !editorContextMenu.canCopy }"
+                                    @click="runEditorMenu('copy')"
+                                >
+                                    {{ $t('file.copy') }}
+                                </div>
+                                <div
+                                    class="tree-context-menu__item"
+                                    :class="{ 'is-disabled': !editorContextMenu.canPaste }"
+                                    @click="runEditorMenu('paste')"
+                                >
+                                    {{ $t('file.paste') }}
+                                </div>
+                                <div class="tree-context-menu__item" @click="runEditorMenu('selectAll')">
+                                    {{ $t('file.selectAll') }}
                                 </div>
                             </div>
                         </div>
@@ -1071,7 +1103,17 @@ onMounted(() => {
     window.visualViewport?.addEventListener('resize', scheduleHeightUpdate);
     document.addEventListener('click', closeTreeContextMenu);
     window.addEventListener('scroll', closeTreeContextMenu, true);
+    document.addEventListener('click', closeEditorContextMenu);
+    window.addEventListener('scroll', closeEditorContextMenu, true);
+    document.addEventListener('keydown', handleEditorMenuKeydown);
+    document.addEventListener('contextmenu', handleEditorContextMenu, true);
 });
+
+const handleEditorMenuKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+        closeEditorContextMenu();
+    }
+};
 
 const updateHeights = () => {
     const viewportHeight = getViewportHeight();
@@ -1231,6 +1273,7 @@ const initEditor = async () => {
         theme: config.theme,
         value: form.value.content,
         readOnly: false,
+        contextmenu: false,
         automaticLayout: true,
         language: config.language,
         folding: !isMobile.value,
@@ -1272,6 +1315,94 @@ const quickSave = () => {
 
 const quickToggleComment = () => {
     void editor?.getAction('editor.action.commentLine')?.run();
+};
+
+const editorContextMenu = reactive({
+    visible: false,
+    x: 0,
+    y: 0,
+    canCut: false,
+    canCopy: false,
+    canPaste: false,
+});
+
+const closeEditorContextMenu = () => {
+    editorContextMenu.visible = false;
+};
+
+const openEditorContextMenu = (event: MouseEvent) => {
+    if (!editor || !monacoApi) {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const readOnly = editor.getOption(monacoApi.editor.EditorOption.readOnly);
+    const hasSelection = !editor.getSelection()?.isEmpty();
+    editorContextMenu.canCut = !readOnly && hasSelection;
+    editorContextMenu.canCopy = hasSelection;
+    editorContextMenu.canPaste = !readOnly;
+    editorContextMenu.x = Math.min(event.clientX, window.innerWidth - 160);
+    editorContextMenu.y = Math.min(event.clientY, window.innerHeight - 130);
+    editorContextMenu.visible = true;
+};
+
+// Bind on document capture phase: Monaco registers its own handler on the editor
+// DOM node, and the node is recreated together with the editor instance, so a
+// listener bound to the wrapper element can be lost. Checking the real editor
+// node keeps this working across tab switches and drawer reopen.
+const handleEditorContextMenu = (event: MouseEvent) => {
+    const domNode = editor?.getDomNode();
+    if (!domNode || !(event.target instanceof Node) || !domNode.contains(event.target)) {
+        return;
+    }
+    openEditorContextMenu(event);
+};
+
+const runEditorMenu = (action: 'cut' | 'copy' | 'paste' | 'selectAll') => {
+    closeEditorContextMenu();
+    if (!editor) {
+        return;
+    }
+    editor.focus();
+    switch (action) {
+        case 'cut':
+            if (!editorContextMenu.canCut) {
+                return;
+            }
+            editor.trigger('contextmenu', 'editor.action.clipboardCutAction', null);
+            break;
+        case 'copy':
+            if (!editorContextMenu.canCopy) {
+                return;
+            }
+            editor.trigger('contextmenu', 'editor.action.clipboardCopyAction', null);
+            break;
+        case 'paste':
+            if (!editorContextMenu.canPaste) {
+                return;
+            }
+            if (navigator.clipboard?.readText) {
+                navigator.clipboard
+                    .readText()
+                    .then((text) => {
+                        if (text && editor) {
+                            const selection = editor.getSelection();
+                            if (selection) {
+                                editor.executeEdits('paste', [{ range: selection, text, forceMoveMarkers: true }]);
+                            }
+                        }
+                    })
+                    .catch(() => {
+                        editor?.trigger('contextmenu', 'editor.action.clipboardPasteAction', null);
+                    });
+            } else {
+                editor.trigger('contextmenu', 'editor.action.clipboardPasteAction', null);
+            }
+            break;
+        case 'selectAll':
+            editor.trigger('contextmenu', 'editor.action.selectAll', null);
+            break;
+    }
 };
 
 const openHistoryDrawer = () => {
@@ -2058,6 +2189,10 @@ onBeforeUnmount(() => {
     }
     document.removeEventListener('click', closeTreeContextMenu);
     window.removeEventListener('scroll', closeTreeContextMenu, true);
+    document.removeEventListener('click', closeEditorContextMenu);
+    window.removeEventListener('scroll', closeEditorContextMenu, true);
+    document.removeEventListener('keydown', handleEditorMenuKeydown);
+    document.removeEventListener('contextmenu', handleEditorContextMenu, true);
 });
 
 defineExpose({ acceptParams });
@@ -2163,6 +2298,12 @@ defineExpose({ acceptParams });
 
 .tree-context-menu__item:hover {
     background: var(--el-fill-color-light);
+}
+
+.tree-context-menu__item.is-disabled {
+    color: var(--el-text-color-disabled);
+    cursor: not-allowed;
+    pointer-events: none;
 }
 
 .tree-context-menu__item.is-danger {

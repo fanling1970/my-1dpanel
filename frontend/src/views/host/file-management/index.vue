@@ -208,8 +208,8 @@
                         <div class="file-search-input-shell w-full min-w-0">
                             <el-input
                                 v-model="req.search"
-                                @clear="searchFromStart"
-                                @keydown.enter="searchFromStart"
+                                @clear="search()"
+                                @keydown.enter="search()"
                                 :placeholder="$t('file.search')"
                             >
                                 <template #prepend>
@@ -218,7 +218,7 @@
                                     </el-checkbox>
                                 </template>
                                 <template #append>
-                                    <el-button icon="Search" @click="searchFromStart" round />
+                                    <el-button icon="Search" @click="search" round />
                                 </template>
                             </el-input>
                         </div>
@@ -745,18 +745,7 @@
 
 <script setup lang="ts">
 import { useSearchState } from '@/utils/search-reset';
-import {
-    toRef,
-    computed,
-    nextTick,
-    onActivated,
-    onBeforeUnmount,
-    onDeactivated,
-    onMounted,
-    reactive,
-    ref,
-    watch,
-} from 'vue';
+import { toRef, computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
     addFavorite,
     batchGetFileRemarks,
@@ -785,7 +774,6 @@ import { useRouter } from 'vue-router';
 import { MsgSuccess, MsgWarning } from '@/utils/message';
 import { useMultipleSearchable } from './hooks/searchable';
 import { mergeDirSizeCache, sortFilesByDisplaySize, updateDirSizeCache } from './size-cache';
-import { createFileListRequest } from './list-request';
 import { ResultData } from '@/api/interface';
 import { useGlobalStore } from '@/composables/useGlobalStore';
 import { resolveMaybeFn, type FuTableOperationButton } from '@/components/table/shared';
@@ -872,9 +860,7 @@ const initData = () => ({
     sortOrder: 'ascending',
 });
 let req = reactive(initData());
-const listLoading = ref(false);
-const moveLoading = ref(false);
-const loading = computed(() => listLoading.value || moveLoading.value);
+let loading = ref(false);
 const paths = ref<FilePaths[]>([]);
 const breadcrumbVisiblePaths = ref<FilePaths[]>([]);
 const breadcrumbHiddenPaths = ref<FilePaths[]>([]);
@@ -1101,47 +1087,34 @@ const updateButtons = async () => {
     moreButtons.value = toolButtons.value.slice(visibleCount);
 };
 
-let filePageUnmounted = false;
-
-const fileListRequest = createFileListRequest(
-    (params: File.ReqFile, node, signal) => getFilesList(params, node, { signal }),
-    () => ({ node: currentNode.value, tab: editableTabsKey.value, path: req.path }),
-    (value) => {
-        listLoading.value = value;
-    },
-);
-
-watch([currentNode, editableTabsKey, () => req.path], () => fileListRequest.cancel(), { flush: 'sync' });
-
-const resetPagination = () => {
-    paginationConfig.currentPage = 1;
-    req.page = 1;
-    req.pageSize = paginationConfig.pageSize;
-};
-
 const search = async () => {
-    void getWgetProcess();
+    dirTotalSize.value = -1;
+    await getWgetProcess();
+    loading.value = true;
     if (req.search != '') {
         req.sortBy = 'name';
         req.sortOrder = 'ascending';
-        getCurrentTable()?.clearSort();
+        getCurrentTable().clearSort();
     }
     req.page = paginationConfig.currentPage;
     req.pageSize = paginationConfig.pageSize;
-    const result = await searchFile();
-    if (result?.isCurrent()) {
-        handleSearchResult(result.response);
-    }
+    await getFilesList(req)
+        .then((res) => {
+            handleSearchResult(res);
+        })
+        .finally(() => {
+            loading.value = false;
+        });
 };
 
-const searchFromStart = () => {
-    resetPagination();
-    return search();
-};
-
-const searchFile = () => {
+const searchFile = async () => {
+    loading.value = true;
     dirTotalSize.value = -1;
-    return fileListRequest.load(req);
+    try {
+        return await getFilesList(req);
+    } finally {
+        loading.value = false;
+    }
 };
 
 const resetDirSizeCache = () => {
@@ -1196,7 +1169,6 @@ const findExistingPath = async (filePath: string) => {
 
 const loadInitialExistingPath = async (url: string) => {
     const existingPath = await findExistingPath(url);
-    if (filePageUnmounted) return;
     if (existingPath === normalizeFilePath(url)) {
         return;
     }
@@ -1210,7 +1182,6 @@ const loadInitialExistingPath = async (url: string) => {
         sortOrder: oldSortOrder,
         showHidden,
     });
-    resetPagination();
     lastFilePath.value = req.path;
     getPaths(req.path);
     updateTab(req.path);
@@ -1222,10 +1193,8 @@ const loadInitialExistingPath = async (url: string) => {
 const viewHideFile = async () => {
     req.showHidden = !req.showHidden;
     localStorage.setItem('show-hidden', req.showHidden ? 'true' : 'false');
-    resetPagination();
-    const result = await searchFile();
-    if (!result?.isCurrent()) return;
-    handleSearchResult(result.response);
+    let searchResult = await searchFile();
+    handleSearchResult(searchResult);
 };
 
 const open = async (row: File.File) => {
@@ -1237,8 +1206,17 @@ const open = async (row: File.File) => {
             MsgWarning(i18n.global.t('file.clashOpenAlert'));
             return;
         }
-        const targetPath = `${req.path}${req.path.endsWith('/') ? '' : '/'}${row.name}`;
-        await jump(targetPath);
+        const name = row.name;
+        if (req.path.endsWith('/')) {
+            req.path = req.path + name;
+        } else {
+            req.path = req.path + '/' + name;
+        }
+        paths.value.push({
+            url: req.path,
+            name: name,
+        });
+        await jump(req.path);
     } else {
         openView(row);
     }
@@ -1375,15 +1353,11 @@ const jump = async (url: string) => {
         sortOrder: oldSortOrder,
         showHidden,
     });
-    resetPagination();
-    const result = await searchFile();
-    if (!result?.isCurrent()) return;
-    const searchResult = result.response;
+    let searchResult = await searchFile();
     if (!searchResult.data.path) {
         req.path = oldUrl;
         lastFilePath.value = req.path;
         MsgWarning(i18n.global.t('commons.res.notFound'));
-        await search();
         return;
     }
     req.path = searchResult.data.path;
@@ -1410,10 +1384,8 @@ const backForwardJump = async (url: string) => {
         sortOrder: oldSortOrder,
         showHidden,
     });
-    resetPagination();
-    const result = await searchFile();
-    if (!result?.isCurrent()) return;
-    handleSearchResult(result.response);
+    let searchResult = await searchFile();
+    handleSearchResult(searchResult);
     getPaths(req.path);
     updateTab(req.path);
     await nextTick(function () {
@@ -1941,7 +1913,7 @@ const openPaste = () => {
 };
 
 function onLoading(isLoading: boolean) {
-    moveLoading.value = isLoading;
+    loading.value = isLoading;
 }
 
 const openDownload = (file: File.File) => {
@@ -2002,9 +1974,10 @@ const changeSort = ({ prop, order }) => {
     req.sortBy = prop;
     req.sortOrder = order;
     req.search = '';
-    resetPagination();
+    req.page = 1;
+    req.pageSize = paginationConfig.pageSize;
     req.containSub = false;
-    return search();
+    search();
 };
 
 const showFavorite = (row: File.File) => {
@@ -2478,9 +2451,7 @@ function buildPaths(path: string) {
 
 async function initHistory() {
     await loadInitialExistingPath(req.path);
-    if (filePageUnmounted) return;
     await search();
-    if (filePageUnmounted) return;
     history.push(req.path);
     pointer = history.length - 1;
 }
@@ -2507,10 +2478,26 @@ function getInitialPath(): string {
     return '/';
 }
 
+// 兼容 dev-v2 时期残留的挂载点路径标签，仅做路径换算，不改变默认标签
+function migrateLegacyPath(path: string): string {
+    if (typeof path !== 'string') return path;
+    if (path === '/hostfs' || path.startsWith('/hostfs/')) {
+        return path.replace('/hostfs', '') || '/';
+    }
+    if (path === '/container-root' || path.startsWith('/container-root/')) {
+        return '/ahost' + path.slice('/container-root'.length);
+    }
+    return path;
+}
+
 function initTabs() {
     const savedTabs = localStorage.getItem('editableTabs');
     if (savedTabs) {
-        editableTabs.value = JSON.parse(savedTabs);
+        const tabs = JSON.parse(savedTabs);
+        editableTabs.value = tabs.map((tab: any) => {
+            const path = migrateLegacyPath(tab.path);
+            return path === tab.path ? tab : { ...tab, path, name: getLastPath(path) || 'root' };
+        });
     }
     const savedTabsKey = localStorage.getItem('editableTabsKey');
     if (savedTabsKey) {
@@ -2593,7 +2580,6 @@ const changeTab = (targetPath: TabPaneName) => {
     saveStorageTabsKey();
     if (req.path !== current?.path) {
         resetDirSizeCache();
-        resetPagination();
     }
     req.path = current ? current.path : '';
     lastFilePath.value = req.path;
@@ -2636,9 +2622,7 @@ const updateHeight = () => {
 
 onMounted(async () => {
     await loadPath();
-    if (filePageUnmounted) return;
     await nextTick();
-    if (filePageUnmounted) return;
     watchTitleHeight();
     window.addEventListener('resize', watchTitleHeight);
     updateHeight();
@@ -2646,23 +2630,15 @@ onMounted(async () => {
     initShowHidden();
     initTabsAndPaths();
     await getHostMount();
-    if (filePageUnmounted) return;
     await initHistory();
-    if (filePageUnmounted) return;
     checkFFmpeg();
     await nextTick(function () {
-        if (filePageUnmounted) return;
         handlePath();
         observeResize();
     });
 });
 
-onActivated(() => fileListRequest.resume());
-onDeactivated(() => fileListRequest.pause());
-
 onBeforeUnmount(() => {
-    filePageUnmounted = true;
-    fileListRequest.dispose();
     if (resizeObserver) resizeObserver.disconnect();
     window.removeEventListener('resize', watchTitleHeight);
     window.removeEventListener('resize', updateHeight);
@@ -2764,7 +2740,7 @@ onBeforeUnmount(() => {
     transition: color 0.2s;
 
     &:hover {
-        color: var(--el-color-primary);
+        color: var(--panel-link-text-color);
     }
 }
 
@@ -2798,7 +2774,7 @@ onBeforeUnmount(() => {
     transition: color 0.2s;
 
     &:hover {
-        color: var(--el-color-primary);
+        color: var(--panel-link-text-color);
     }
 
     &.path-segment--overflow {
@@ -2992,9 +2968,9 @@ onBeforeUnmount(() => {
     }
 }
 .file-tool:hover {
-    color: var(--el-color-primary) !important;
+    color: var(--panel-link-text-color) !important;
     .el-button {
-        color: var(--el-color-primary) !important;
+        color: var(--panel-link-text-color) !important;
     }
 }
 

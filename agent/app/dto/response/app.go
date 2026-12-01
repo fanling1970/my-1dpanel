@@ -23,10 +23,9 @@ type AppUpdateRes struct {
 
 type AppDTO struct {
 	model.App
-	ClusterOnly bool     `json:"clusterOnly,omitempty"`
-	Installed   bool     `json:"installed"`
-	Versions    []string `json:"versions"`
-	Tags        []TagDTO `json:"tags"`
+	Installed bool     `json:"installed"`
+	Versions  []string `json:"versions"`
+	Tags      []TagDTO `json:"tags"`
 }
 
 type AppItem struct {

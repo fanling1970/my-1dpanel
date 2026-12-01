@@ -88,6 +88,57 @@ var AddTable = &gormigrate.Migration{
 	},
 }
 
+var AddTamperTable = &gormigrate.Migration{
+	ID: "20251121-add-tamper",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(
+			&model.TamperRule{},
+			&model.TamperRecord{},
+		)
+	},
+}
+
+var AddTamperBackupFields = &gormigrate.Migration{
+	ID: "20251121-add-tamper-backup-fields",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.TamperRule{})
+	},
+}
+
+var AddTamperWebsiteFields = &gormigrate.Migration{
+	ID: "20251121-add-tamper-website-fields",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.TamperRule{})
+	},
+}
+
+var AddWafTables = &gormigrate.Migration{
+	ID: "20251121-add-waf-tables",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.WafRule{}, &model.WafBlockLog{})
+	},
+}
+
+var AddSiteMonitorLogTables = &gormigrate.Migration{
+	ID: "20251121-add-site-monitor-log-tables",
+	Migrate: func(tx *gorm.DB) error {
+		if err := tx.AutoMigrate(&model.SiteMonitorLogSetting{}, &model.SiteMonitorLogOffset{}, &model.SiteMonitorRequestLog{}); err != nil {
+			return err
+		}
+		return tx.FirstOrCreate(&model.SiteMonitorLogSetting{}, model.SiteMonitorLogSetting{ID: 1, Enabled: true, RetentionDays: 180}).Error
+	},
+}
+
+var AddSiteMonitorTable = &gormigrate.Migration{
+	ID: "20251121-add-site-monitor",
+	Migrate: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(
+			&model.SiteMonitor{},
+			&model.SiteMonitorRecord{},
+		)
+	},
+}
+
 var AddMonitorTable = &gormigrate.Migration{
 	ID: "20240813-add-monitor-table",
 	Migrate: func(tx *gorm.DB) error {
@@ -1234,9 +1285,6 @@ var NormalizeAgentAccountVerifiedStatus = &gormigrate.Migration{
 		if err := tx.AutoMigrate(&model.AgentAccount{}); err != nil {
 			return err
 		}
-		if !tx.Migrator().HasColumn(&model.AgentAccount{}, "verified") {
-			return nil
-		}
 		return tx.Model(&model.AgentAccount{}).
 			Where("provider IN ?", []string{"custom", "ollama", "kimi-coding"}).
 			Update("verified", false).Error
@@ -1957,48 +2005,5 @@ var AddCronjobURLItems = &gormigrate.Migration{
 			return nil
 		}
 		return tx.Migrator().AddColumn(&model.Cronjob{}, "URLItemsJSON")
-	},
-}
-
-var AddAgentAccountStatus = &gormigrate.Migration{
-	ID: "20261116-add-agent-account-status",
-	Migrate: func(tx *gorm.DB) error {
-		if err := tx.AutoMigrate(&model.AgentAccount{}); err != nil {
-			return err
-		}
-		if err := tx.Model(&model.AgentAccount{}).Where("status IS NULL OR status = ?", "").Update("status", constant.StatusPending).Error; err != nil {
-			return err
-		}
-		if tx.Migrator().HasColumn(&model.AgentAccount{}, "verified") {
-			if err := tx.Model(&model.AgentAccount{}).Where("verified = ?", true).Update("status", constant.StatusSuccess).Error; err != nil {
-				return err
-			}
-		}
-		if tx.Migrator().HasColumn(&model.AgentAccount{}, "verify_error") {
-			if err := tx.Model(&model.AgentAccount{}).Where("verify_error <> ?", "").Update("status", constant.StatusFailed).Error; err != nil {
-				return err
-			}
-		}
-		if tx.Migrator().HasColumn(&model.AgentAccount{}, "verifying") {
-			return tx.Model(&model.AgentAccount{}).Where("verifying = ?", true).Update("status", constant.StatusWaiting).Error
-		}
-		return nil
-	},
-}
-
-var AddSSLSyncDir = &gormigrate.Migration{
-	ID: "20261124-add-ssl-sync-dir",
-	Migrate: func(db *gorm.DB) error {
-		if db.Migrator().HasColumn(&model.WebsiteSSL{}, "SyncDir") {
-			return nil
-		}
-		return db.Migrator().AddColumn(&model.WebsiteSSL{}, "SyncDir")
-	},
-}
-
-var AddOllamaModelDescription = &gormigrate.Migration{
-	ID: "20261126-add-ollama-model-description",
-	Migrate: func(tx *gorm.DB) error {
-		return tx.AutoMigrate(&model.OllamaModel{})
 	},
 }

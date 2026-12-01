@@ -3,31 +3,34 @@ package dto
 import "time"
 
 type ImageRepoCreate struct {
-	Name        string `json:"name" validate:"required"`
-	DownloadUrl string `json:"downloadUrl"`
-	Protocol    string `json:"protocol"`
-	Username    string `json:"username"`
-	Password    string `json:"password"`
-	Auth        bool   `json:"auth"`
+	Name          string `json:"name" validate:"required"`
+	DownloadUrl   string `json:"downloadUrl"`
+	AccelerateUrl string `json:"accelerateUrl"`
+	Protocol      string `json:"protocol"`
+	Username      string `json:"username"`
+	Password      string `json:"password"`
+	Auth          bool   `json:"auth"`
 }
 
 type ImageRepoUpdate struct {
-	ID          uint   `json:"id"`
-	DownloadUrl string `json:"downloadUrl"`
-	Protocol    string `json:"protocol"`
-	Username    string `json:"username"`
-	Password    string `json:"password"`
-	Auth        bool   `json:"auth"`
+	ID            uint   `json:"id"`
+	DownloadUrl   string `json:"downloadUrl"`
+	AccelerateUrl string `json:"accelerateUrl"`
+	Protocol      string `json:"protocol"`
+	Username      string `json:"username"`
+	Password      string `json:"password"`
+	Auth          bool   `json:"auth"`
 }
 
 type ImageRepoInfo struct {
-	ID          uint      `json:"id"`
-	CreatedAt   time.Time `json:"createdAt"`
-	Name        string    `json:"name"`
-	DownloadUrl string    `json:"downloadUrl"`
-	Protocol    string    `json:"protocol"`
-	Username    string    `json:"username"`
-	Auth        bool      `json:"auth"`
+	ID            uint      `json:"id"`
+	CreatedAt     time.Time `json:"createdAt"`
+	Name          string    `json:"name"`
+	DownloadUrl   string    `json:"downloadUrl"`
+	AccelerateUrl string    `json:"accelerateUrl"`
+	Protocol      string    `json:"protocol"`
+	Username      string    `json:"username"`
+	Auth          bool      `json:"auth"`
 
 	Status  string `json:"status"`
 	Message string `json:"message"`
@@ -41,4 +44,14 @@ type ImageRepoOption struct {
 
 type ImageRepoDelete struct {
 	Ids []uint `json:"ids" validate:"required"`
+}
+
+type ImageRepoSpeedTest struct {
+	Urls []string `json:"urls" validate:"required"`
+}
+
+type ImageRepoSpeed struct {
+	Url   string `json:"url"`
+	Delay int64  `json:"delay"`
+	Error string `json:"error"`
 }

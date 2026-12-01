@@ -10,20 +10,19 @@
             <el-input style="margin-top: 10px" v-model="submitInput"></el-input>
         </div>
         <template #footer>
-            <DeleteConfirmFooter v-model="submitInput" :confirmation-text="submitInputInfo" :disabled="false">
+            <span class="dialog-footer">
                 <el-button @click="onCancel">
                     {{ $t('commons.button.cancel') }}
                 </el-button>
                 <el-button type="primary" :disabled="submitInput !== submitInputInfo" @click="onConfirm">
                     {{ $t('commons.button.confirm') }}
                 </el-button>
-            </DeleteConfirmFooter>
+            </span>
         </template>
     </DialogPro>
 </template>
 
 <script lang="ts" setup>
-import DeleteConfirmFooter from '@/components/delete-confirm-footer/index.vue';
 import { ref } from 'vue';
 
 const header = ref();

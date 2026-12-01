@@ -3,13 +3,16 @@ package v2
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/1Panel-dev/1Panel/core/app/api/v2/helper"
 	appauth "github.com/1Panel-dev/1Panel/core/app/auth"
@@ -498,6 +501,71 @@ func (b *BaseApi) UpdateMemo(c *gin.Context) {
 		return
 	}
 	helper.Success(c)
+}
+
+// @Tags System Setting
+// @Summary Upload custom theme asset
+// @Accept multipart/form-data
+// @Param file formData file true "asset file"
+// @Param kind formData string true "logo/loginLogo/background/loginBackground"
+// @Success 200
+// @Security ApiKeyAuth
+// @Security Timestamp
+// @Router /core/settings/theme/upload [post]
+func (b *BaseApi) UploadThemeAsset(c *gin.Context) {
+	file, err := c.FormFile("file")
+	if err != nil {
+		helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+		return
+	}
+	kind := c.PostForm("kind")
+	ext := strings.ToLower(filepath.Ext(file.Filename))
+	isImage := ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".svg"
+	isVideo := ext == ".mp4"
+	isIcon := ext == ".ico"
+	if !isImage && !isVideo && !isIcon {
+		helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+		return
+	}
+	var limit int64
+	switch kind {
+	case "logo", "loginLogo", "logoCollapsed":
+		if !isImage {
+			helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+			return
+		}
+		limit = 2 << 20
+	case "favicon":
+		if !isImage && !isIcon {
+			helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+			return
+		}
+		limit = 1 << 20
+	case "background", "loginBackground":
+		if isImage {
+			limit = 10 << 20
+		} else {
+			limit = 50 << 20
+		}
+	default:
+		helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+		return
+	}
+	if file.Size <= 0 || file.Size > limit {
+		helper.BadRequest(c, buserr.New("ErrInvalidParams"))
+		return
+	}
+	dir := filepath.Join(global.CONF.Base.InstallDir, "1panel/uploads/theme")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	name := fmt.Sprintf("theme-%s-%d%s", kind, time.Now().UnixNano(), ext)
+	if err := c.SaveUploadedFile(file, filepath.Join(dir, name)); err != nil {
+		helper.InternalServer(c, err)
+		return
+	}
+	helper.SuccessWithData(c, gin.H{"name": name, "url": "/api/v2/images/" + name})
 }
 
 func checkEntrancePattern(val string) bool {

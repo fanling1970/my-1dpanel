@@ -12,7 +12,6 @@ import (
 
 	"github.com/1Panel-dev/1Panel/agent/app/model"
 	"github.com/1Panel-dev/1Panel/agent/app/task"
-	"github.com/1Panel-dev/1Panel/agent/buserr"
 	"github.com/1Panel-dev/1Panel/agent/global"
 	"github.com/1Panel-dev/1Panel/agent/i18n"
 	"github.com/1Panel-dev/1Panel/agent/utils/docker"
@@ -60,13 +59,6 @@ func GetContainerImageCheckUpdateStatus() (ImageCheckUpdateStatus, error) {
 func SetContainerImageCheckUpdateSchedule(enabled bool) error {
 	value := "Disable"
 	if enabled {
-		_, err := req_helper.LoadRuntimeProxyURL()
-		if errors.Is(err, req_helper.ErrProxyRequired) {
-			return buserr.New("ErrImageCheckProxyRequired")
-		}
-		if err != nil {
-			return err
-		}
 		value = "Enable"
 	}
 	return global.DB.Model(&model.Setting{}).Where("key = ?", imageCheckUpdateSetting).Update("value", value).Error
@@ -140,8 +132,8 @@ type imageCheckUpdateRepository struct {
 	tagsErr    error
 }
 type imageCheckUpdateTargetKey struct {
-	repository, tag string
-	platform        dockerhub.Platform
+	host, repository, tag string
+	platform              dockerhub.Platform
 }
 type imageCheckUpdateTargetResult struct {
 	target     dockerhub.Target
@@ -153,17 +145,23 @@ type imageCheckUpdateResult struct {
 	err    error
 }
 type imageCheckUpdateCache struct {
-	username, password string
-	httpClient         *http.Client
-	repositories       map[string]*imageCheckUpdateRepository
-	targets            map[imageCheckUpdateTargetKey]imageCheckUpdateTargetResult
+	httpClient   *http.Client
+	repositories map[string]*imageCheckUpdateRepository
+	targets      map[imageCheckUpdateTargetKey]imageCheckUpdateTargetResult
+	credentials  map[string][2]string
+}
+
+func (c *imageCheckUpdateCache) credential(host string) (string, string) {
+	if cached, ok := c.credentials[host]; ok {
+		return cached[0], cached[1]
+	}
+	username, password := loadImageCheckUpdateCredentials(host)
+	c.credentials[host] = [2]string{username, password}
+	return username, password
 }
 
 func runContainerImageCheckUpdate(ctx context.Context, result *ImageCheckUpdateStatus, logger func(string)) error {
-	httpClient, err := req_helper.NewRuntimeHTTPClient()
-	if errors.Is(err, req_helper.ErrProxyRequired) {
-		return buserr.New("ErrImageCheckProxyRequired")
-	}
+	httpClient, err := newImageCheckUpdateHTTPClient()
 	if err != nil {
 		return err
 	}
@@ -194,17 +192,7 @@ func runContainerImageCheckUpdate(ctx context.Context, result *ImageCheckUpdateS
 	for _, row := range previousRows {
 		previous[row.ContainerID] = row
 	}
-	cache := imageCheckUpdateCache{httpClient: httpClient, repositories: map[string]*imageCheckUpdateRepository{}, targets: map[imageCheckUpdateTargetKey]imageCheckUpdateTargetResult{}}
-	cfg := config.LoadDefaultConfigFile(io.Discard)
-	if cfg != nil {
-		for _, host := range []string{"https://index.docker.io/v1/", "docker.io", "registry-1.docker.io"} {
-			auth, e := cfg.GetAuthConfig(host)
-			if e == nil && auth.Username != "" {
-				cache.username, cache.password = auth.Username, auth.Password
-				break
-			}
-		}
-	}
+	cache := imageCheckUpdateCache{httpClient: httpClient, repositories: map[string]*imageCheckUpdateRepository{}, targets: map[imageCheckUpdateTargetKey]imageCheckUpdateTargetResult{}, credentials: map[string][2]string{}}
 	checks := map[string]imageCheckUpdateResult{}
 	ids := make([]string, 0, len(containers))
 	names := make(map[string]string, len(containers))
@@ -220,11 +208,11 @@ func runContainerImageCheckUpdate(ctx context.Context, result *ImageCheckUpdateS
 		}
 		names[item.ID] = name
 		log("ContainerImageCheckItem", map[string]interface{}{"name": name, "image": item.Image})
-		repository, tag, supported := dockerhub.Reference(item.Image)
-		key := repository + ":" + tag + "@" + item.ImageID
+		ref, supported := dockerhub.ParseReference(item.Image)
+		key := ref.String() + "@" + item.ImageID
 		entry, found := checks[key]
 		if !found {
-			entry.record, entry.err = checkContainerImageUpdate(ctx, cli, item, repository, tag, supported, &cache)
+			entry.record, entry.err = checkContainerImageUpdate(ctx, cli, item, ref, supported, &cache)
 			checks[key] = entry
 		}
 		record := entry.record
@@ -254,50 +242,70 @@ func runContainerImageCheckUpdate(ctx context.Context, result *ImageCheckUpdateS
 	return query.Delete(&model.ContainerImageCheckUpdate{}).Error
 }
 
-func checkContainerImageUpdate(ctx context.Context, cli imageCheckUpdateDockerClient, item container.Summary, repository, tag string, supported bool, cache *imageCheckUpdateCache) (model.ContainerImageCheckUpdate, error) {
+func checkContainerImageUpdate(ctx context.Context, cli imageCheckUpdateDockerClient, item container.Summary, ref dockerhub.Ref, supported bool, cache *imageCheckUpdateCache) (model.ContainerImageCheckUpdate, error) {
 	record := model.ContainerImageCheckUpdate{ImageID: item.ImageID, ImageName: item.Image, CheckStatus: "success", CheckedAt: time.Now()}
 	if !supported {
 		record.CheckStatus = "skipped"
 		return record, nil
 	}
+	repository := ref.Host + "/" + ref.Repository
 	inspected, err := cli.ImageInspect(ctx, item.ImageID)
 	if err != nil {
 		return record, err
 	}
-	repo, loaded := cache.repositories[repository]
+	cacheKey := ref.Host + "/" + ref.Repository
+	repo, loaded := cache.repositories[cacheKey]
 	if !loaded {
 		repo = &imageCheckUpdateRepository{}
-		repo.client, repo.err = newImageCheckUpdateHubClient(ctx, repository, cache.username, cache.password, cache.httpClient)
-		cache.repositories[repository] = repo
+		username, password := cache.credential(ref.Host)
+		repo.client, repo.err = newImageCheckUpdateHubClient(ctx, ref, username, password, cache.httpClient)
+		cache.repositories[cacheKey] = repo
 	}
 	if repo.err != nil {
-		return record, repo.err
+		return record, wrapImageCheckError(repository, ref.Tag+ref.Digest, repo.err)
 	}
-	if dockerhub.NeedsTags(tag) {
+	// Digest-pinned images are immutable: verify the manifest exists instead of resolving a tag.
+	if ref.Digest != "" {
+		exists, existsErr := repo.client.Exists(ctx, ref.Digest)
+		if existsErr != nil {
+			return record, wrapImageCheckError(repository, ref.Digest, existsErr)
+		}
+		if !exists {
+			return record, errors.New(i18n.GetMsgWithMap("ContainerImageDigestNotFound", map[string]interface{}{
+				"repository": repository, "digest": ref.Digest,
+			}))
+		}
+		record.LatestVersion = ref.Digest
+		record.TargetImage = ref.String()
+		record.TargetImageID = ref.Digest
+		record.HasUpdate = false
+		return record, nil
+	}
+	if dockerhub.NeedsTags(ref.Tag) {
 		if !repo.tagsLoaded {
 			repo.tags, repo.tagsErr = repo.client.Tags(ctx)
 			repo.tagsLoaded = true
 		}
 		if repo.tagsErr != nil {
-			return record, repo.tagsErr
+			return record, wrapImageCheckError(repository, ref.Tag, repo.tagsErr)
 		}
 	}
 	platform := dockerhub.Platform{OS: inspected.Os, Architecture: inspected.Architecture, Variant: inspected.Variant}
-	for _, candidate := range dockerhub.Candidates(tag, repo.tags) {
-		key := imageCheckUpdateTargetKey{repository: repository, tag: candidate, platform: platform}
+	for _, candidate := range dockerhub.Candidates(ref.Tag, repo.tags) {
+		key := imageCheckUpdateTargetKey{host: ref.Host, repository: ref.Repository, tag: candidate, platform: platform}
 		remote, loaded := cache.targets[key]
 		if !loaded {
 			remote.target, remote.compatible, remote.err = repo.client.Resolve(ctx, candidate, platform)
 			cache.targets[key] = remote
 		}
 		if remote.err != nil {
-			return record, remote.err
+			return record, wrapImageCheckError(repository, candidate, remote.err)
 		}
 		if !remote.compatible {
 			continue
 		}
 		record.LatestVersion = remote.target.Tag
-		record.TargetImage = "docker.io/" + repository + ":" + remote.target.Tag
+		record.TargetImage = ref.Tagged(remote.target.Tag)
 		record.TargetImageID = remote.target.ConfigDigest
 		sameImage := inspected.ID == remote.target.ConfigDigest
 		if inspected.Descriptor != nil {
@@ -305,16 +313,20 @@ func checkContainerImageUpdate(ctx context.Context, cli imageCheckUpdateDockerCl
 			// not the config digest. Persist the ID that pulling this tag will produce
 			// so post-upgrade reconciliation uses the same identity as Docker.
 			if remote.target.ReferenceDigest == "" {
-				return record, fmt.Errorf("Docker Hub manifest response is missing its digest")
+				return record, errors.New(i18n.GetMsgWithMap("ContainerImageManifestDigestMissing", map[string]interface{}{
+					"repository": repository,
+				}))
 			}
 			record.TargetImageID = remote.target.ReferenceDigest
 			sameImage = inspected.ID == remote.target.ReferenceDigest || inspected.ID == remote.target.Digest
 		}
 		// Both versioned and floating tags can be republished with new image content.
-		record.HasUpdate = remote.target.Tag != tag || !sameImage
+		record.HasUpdate = remote.target.Tag != ref.Tag || !sameImage
 		return record, nil
 	}
-	return record, fmt.Errorf("no compatible image for %s/%s", platform.OS, platform.Architecture)
+	return record, errors.New(i18n.GetMsgWithMap("ContainerImageNoCompatiblePlatform", map[string]interface{}{
+		"repository": repository, "tag": ref.Tag, "os": platform.OS, "architecture": platform.Architecture,
+	}))
 }
 
 // Revalidate immediately before each small write batch. Never hold a database
@@ -405,9 +417,143 @@ type imageCheckUpdateDockerClient interface {
 type imageCheckUpdateHubClient interface {
 	Tags(context.Context) ([]string, error)
 	Resolve(context.Context, string, dockerhub.Platform) (dockerhub.Target, bool, error)
+	Exists(context.Context, string) (bool, error)
 }
 
 var newImageCheckUpdateDockerClient = func() (imageCheckUpdateDockerClient, error) { return docker.NewDockerClient() }
-var newImageCheckUpdateHubClient = func(ctx context.Context, repository, username, password string, httpClient *http.Client) (imageCheckUpdateHubClient, error) {
-	return dockerhub.New(ctx, repository, username, password, httpClient)
+var newImageCheckUpdateHubClient = func(ctx context.Context, ref dockerhub.Ref, username, password string, httpClient *http.Client) (imageCheckUpdateHubClient, error) {
+	return dockerhub.New(ctx, ref, username, password, httpClient)
+}
+
+// newImageCheckUpdateHTTPClient keeps the configured proxy when present and otherwise
+// talks to the registry directly, so a missing proxy no longer blocks update checks.
+func newImageCheckUpdateHTTPClient() (*http.Client, error) {
+	httpClient, err := req_helper.NewRuntimeHTTPClient()
+	if errors.Is(err, req_helper.ErrProxyRequired) {
+		return &http.Client{Timeout: 30 * time.Second}, nil
+	}
+	return httpClient, err
+}
+
+func loadImageCheckUpdateCredentials(host string) (string, string) {
+	cfg := config.LoadDefaultConfigFile(io.Discard)
+	if cfg == nil {
+		return "", ""
+	}
+	candidates := []string{host, "https://" + host, "http://" + host}
+	if host == "docker.io" {
+		candidates = []string{"https://index.docker.io/v1/", "docker.io", "registry-1.docker.io"}
+	}
+	for _, item := range candidates {
+		auth, err := cfg.GetAuthConfig(item)
+		if err == nil && auth.Username != "" {
+			return auth.Username, auth.Password
+		}
+	}
+	return "", ""
+}
+
+// wrapImageCheckError turns registry/network failures into actionable messages
+// instead of asking users to configure a proxy first.
+func wrapImageCheckError(repository, tag string, err error) error {
+	message := err.Error()
+	lower := strings.ToLower(message)
+	switch {
+	case strings.Contains(lower, "requires authentication") || strings.Contains(message, "HTTP 401") || strings.Contains(message, "HTTP 403"):
+		return errors.New(i18n.GetMsgWithMap("ContainerImageRegistryAuthRequired", map[string]interface{}{
+			"repository": repository,
+		}))
+	case strings.Contains(message, "HTTP 404") || strings.Contains(lower, "manifest unknown") || strings.Contains(lower, "not found"):
+		return errors.New(i18n.GetMsgWithMap("ContainerImageNotFound", map[string]interface{}{
+			"repository": repository, "tag": tag,
+		}))
+	case strings.Contains(message, "HTTP 429") || strings.Contains(lower, "too many requests"):
+		return errors.New(i18n.GetMsgWithMap("ContainerImageRegistryRateLimited", map[string]interface{}{
+			"repository": repository,
+		}))
+	default:
+		return errors.New(i18n.GetMsgWithMap("ContainerImageRegistryUnreachable", map[string]interface{}{
+			"repository": repository, "error": message,
+		}))
+	}
+}
+
+// CheckContainerImageUpdate checks the registry for one container without a proxy gate.
+func CheckContainerImageUpdate(containerID string) (model.ContainerImageCheckUpdate, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cli, err := newImageCheckUpdateDockerClient()
+	if err != nil {
+		return model.ContainerImageCheckUpdate{}, err
+	}
+	defer cli.Close()
+	containers, err := cli.ContainerList(ctx, container.ListOptions{All: true})
+	if err != nil {
+		return model.ContainerImageCheckUpdate{}, err
+	}
+	var target container.Summary
+	for _, item := range containers {
+		name := ""
+		if len(item.Names) > 0 {
+			name = strings.TrimPrefix(item.Names[0], "/")
+		}
+		if item.ID == containerID || name == containerID {
+			target = item
+			break
+		}
+	}
+	if target.ID == "" {
+		return model.ContainerImageCheckUpdate{}, fmt.Errorf("container %s not found", containerID)
+	}
+	httpClient, err := newImageCheckUpdateHTTPClient()
+	if err != nil {
+		return model.ContainerImageCheckUpdate{}, err
+	}
+	if httpClient.Transport != nil {
+		defer httpClient.CloseIdleConnections()
+	}
+	cache := imageCheckUpdateCache{
+		httpClient:   httpClient,
+		repositories: map[string]*imageCheckUpdateRepository{},
+		targets:      map[imageCheckUpdateTargetKey]imageCheckUpdateTargetResult{},
+		credentials:  map[string][2]string{},
+	}
+	ref, supported := dockerhub.ParseReference(target.Image)
+	record, checkErr := checkContainerImageUpdate(ctx, cli, target, ref, supported, &cache)
+	record.ContainerID, record.ImageName = target.ID, target.Image
+	if checkErr != nil {
+		record.CheckStatus, record.CheckError = "failed", checkErr.Error()
+	}
+	if err := global.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&record).Error; err != nil {
+		return record, err
+	}
+	// A manual check clears a previous ignore for this container.
+	if err := global.DB.Where("container_id = ?", target.ID).Delete(&model.ContainerImageIgnoreUpdate{}).Error; err != nil {
+		global.LOG.Warnf("clear ignored image update for %s: %v", target.ID, err)
+	}
+	return record, nil
+}
+
+// IgnoreContainerImageUpdate persists an ignore for the container's current image.
+func IgnoreContainerImageUpdate(containerID string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cli, err := newImageCheckUpdateDockerClient()
+	if err != nil {
+		return err
+	}
+	defer cli.Close()
+	info, err := cli.ContainerInspect(ctx, containerID)
+	if err != nil {
+		return err
+	}
+	record := model.ContainerImageIgnoreUpdate{
+		ContainerID: info.ID,
+		ImageID:     info.Image,
+		UpdatedAt:   time.Now(),
+	}
+	if info.Config != nil {
+		record.ImageName = info.Config.Image
+	}
+	return global.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&record).Error
 }

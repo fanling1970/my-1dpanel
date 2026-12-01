@@ -1,21 +1,21 @@
 :root {
     --panel-gradient-end-color: var(--el-color-primary-light-7);
 
-    --el-color-primary-light-1: #4096ff;
-    --el-color-primary-light-2: #69b1ff;
-    --el-color-primary-light-4: #bae0ff;
-    --el-color-primary-light-6: #dbeafe;
+    --el-color-primary-light-1: #196eed;
+    --el-color-primary-light-2: #337eef;
+    --el-color-primary-light-4: #669ef3;
+    --el-color-primary-light-6: #99bef7;
 
-    --panel-color-primary: #1677ff;
-    --panel-color-primary-light-8: #4096ff;
-    --panel-color-primary-light-1: #4096ff;
-    --panel-color-primary-light-2: #69b1ff;
-    --panel-color-primary-light-3: #91caff;
-    --panel-color-primary-light-4: #bae0ff;
-    --panel-color-primary-light-5: #c9e1ff;
-    --panel-color-primary-light-6: #dbeafe;
-    --panel-color-primary-light-7: #e8f3ff;
-    --panel-color-primary-light-9: #e6f4ff;
+    --panel-color-primary: #005eeb;
+    --panel-color-primary-light-8: #196eed;
+    --panel-color-primary-light-1: #196eed;
+    --panel-color-primary-light-2: #337eef;
+    --panel-color-primary-light-3: #4c8ef1;
+    --panel-color-primary-light-4: #669ef3;
+    --panel-color-primary-light-5: #7faef5;
+    --panel-color-primary-light-6: #99bef7;
+    --panel-color-primary-light-7: #b2cef9;
+    --panel-color-primary-light-9: #e5eefd;
 
     --el-color-primary: var(--panel-color-primary);
     --el-color-primary-light-3: var(--panel-color-primary-light-1);
@@ -25,22 +25,30 @@
     --el-color-primary-light-9: var(--panel-color-primary-light-9);
     --panel-code-header-footer-color: var(--panel-color-primary-light-9);
 
-    --panel-color-danger: #ff4d4f;
-
     --el-text-color-regular: #646a73;
 }
 
 html {
-    --el-box-shadow-light: 0px 0px 4px rgba(22, 119, 255, 0.1) !important;
+    --el-box-shadow-light: 0px 0px 4px rgba(0, 94, 235, 0.1) !important;
 
     // * menu
     --el-menu-item-bg-color: rgba(255, 255, 255, 0.3);
     --el-menu-item-bg-color-active: #ffffff;
     --panel-main-bg-color-9: #f4f4f4;
-    --panel-menu-bg-color: rgba(22, 119, 255, 0.1);
+    --panel-menu-bg-color: rgba(0, 94, 235, 0.1);
     --panel-menu-width: 180px;
     --panel-menu-hide-width: 75px;
     --panel-text-color: #1f2329;
+    // Background layers (bottom to top): project background -> main window -> popup.
+    // Independent tokens: changing one must not affect the others.
+    --panel-project-bg-color: var(--panel-main-bg-color-9);
+    --panel-window-bg-color: transparent;
+    --panel-popup-bg-color: transparent;
+    // Semantic link text color. It must NOT follow the brand color, so that
+    // customizing the brand color never recolors ordinary links.
+    --panel-link-text-color: #005eeb;
+    // Menu text is classified separately from the base text setting.
+    --panel-menu-text-color: #303133;
     --panel-border: 1px solid #f2f2f2;
     --panel-button-active: #ffffff;
     --panel-button-text-color: var(--panel-color-primary);
@@ -52,7 +60,7 @@ html {
     --panel-terminal-tag-hover-text-color: #575758;
     --panel-terminal-bg-color: #1b1b1b;
     --panel-logs-bg-color: #1b1b1b;
-    --panel-alert-bg-color: rgba(22, 119, 255, 0.03);
+    --panel-alert-bg-color: rgba(0, 94, 235, 0.03);
 
     --panel-alert-bg: #e2e4ec;
     --panel-path-bg: #ffffff;
@@ -63,21 +71,6 @@ html {
     --el-disabled-bg-color: var(--panel-main-bg-color-9) !important;
 
     --panel-node-card-bg-color: #e3e6f3;
-}
-
-.el-button.el-button--danger:not(.is-plain):not(.is-link):not(.is-text) {
-    --el-button-text-color: #ffffff;
-    --el-button-bg-color: var(--panel-color-danger);
-    --el-button-border-color: var(--panel-color-danger);
-    --el-button-hover-text-color: #ffffff;
-    --el-button-hover-bg-color: #ff7875;
-    --el-button-hover-border-color: #ff7875;
-    --el-button-active-text-color: #ffffff;
-    --el-button-active-bg-color: #f5222d;
-    --el-button-active-border-color: #f5222d;
-    --el-button-disabled-text-color: #ffffff;
-    --el-button-disabled-bg-color: #ffa39e;
-    --el-button-disabled-border-color: #ffa39e;
 }
 
 .el-notification {
@@ -326,46 +319,4 @@ html {
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-}
-
-.sync-dropdown-menu.el-dropdown-menu {
-    width: 260px;
-    max-width: calc(100vw - 32px);
-
-    .el-dropdown-menu__item {
-        &:not(.is-disabled):hover,
-        &:not(.is-disabled):focus {
-            background-color: transparent;
-            color: var(--el-text-color-regular);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--el-color-primary);
-            outline-offset: -2px;
-        }
-    }
-
-    .sync-option {
-        white-space: normal;
-        cursor: default;
-    }
-
-    .sync-option-label {
-        min-width: 0;
-        overflow-wrap: anywhere;
-    }
-
-    .el-icon,
-    .el-switch {
-        flex-shrink: 0;
-    }
-
-    .sync-help {
-        margin-left: 6px;
-        color: var(--el-text-color-secondary);
-    }
-
-    .el-switch {
-        margin-left: auto;
-    }
 }

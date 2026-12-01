@@ -48,6 +48,7 @@ type IImageService interface {
 	ImagePush(req dto.ImagePush) error
 	ImageRemove(req dto.BatchDelete) error
 	ImageTag(req dto.ImageTag) error
+	Inspect(req dto.ImageInspectReq) (dto.ImageInspectInfo, error)
 }
 
 func NewIImageService() IImageService {
@@ -281,45 +282,31 @@ func (u *ImageService) ImagePull(req dto.ImagePull) error {
 		itemName := strings.ReplaceAll(path.Base(item), ":", "_")
 		taskItem.AddSubTask(i18n.GetWithName("ImagePull", itemName), func(t *task.Task) error {
 			taskItem.Logf("----------------- %s -----------------", itemName)
-			if req.RepoID == 0 {
-				pullErr := pullImages(taskItem, client, item)
-				taskItem.LogWithStatus(i18n.GetMsgByKey("TaskPull"), pullErr)
-				return pullErr
-			}
-
-			options := image.PullOptions{}
-			imageName := item
-			repo, repoErr := imageRepoRepo.Get(repo.WithByID(req.RepoID))
-			taskItem.LogWithStatus(i18n.GetMsgByKey("ImageRepoAuthFromDB"), repoErr)
-			if repoErr != nil {
-				return repoErr
-			}
-			if repo.Auth {
-				authConfig := registry.AuthConfig{
-					Username: repo.Username,
-					Password: repo.Password,
+			var selected *model.ImageRepo
+			if req.RepoID != 0 {
+				repoItem, repoErr := imageRepoRepo.Get(repo.WithByID(req.RepoID))
+				taskItem.LogWithStatus(i18n.GetMsgByKey("ImageRepoAuthFromDB"), repoErr)
+				if repoErr != nil {
+					return repoErr
 				}
-				encodedJSON, err := json.Marshal(authConfig)
-				if err != nil {
-					return err
-				}
-				authStr := base64.URLEncoding.EncodeToString(encodedJSON)
-				options.RegistryAuth = authStr
+				selected = &repoItem
 			}
-			imageName = repo.DownloadUrl + "/" + item
-			dockerCli := docker.NewClientWithExist(client)
-			pullErr := dockerCli.PullImageWithProcessAndOptions(taskItem, imageName, options)
+			pullErr := pullImagesWithRepo(taskItem, client, item, selected)
 			taskItem.LogWithStatus(i18n.GetMsgByKey("TaskPull"), pullErr)
-			if pullErr != nil {
-				return pullErr
-			}
-			return nil
+			return pullErr
 		}, nil)
 	}
 	go func() {
 		_ = taskItem.Execute()
 	}()
 	return nil
+}
+
+func trimScheme(value string) string {
+	value = strings.TrimSpace(value)
+	value = strings.TrimPrefix(value, "https://")
+	value = strings.TrimPrefix(value, "http://")
+	return strings.TrimSuffix(value, "/")
 }
 
 func (u *ImageService) ImageLoad(req dto.ImageLoad) error {
@@ -553,6 +540,61 @@ func (u *ImageService) ImageRemove(req dto.BatchDelete) error {
 		_ = taskItem.Execute()
 	}()
 	return nil
+}
+
+func (u *ImageService) Inspect(req dto.ImageInspectReq) (dto.ImageInspectInfo, error) {
+	var result dto.ImageInspectInfo
+	client, err := docker.NewDockerClient()
+	if err != nil {
+		return result, err
+	}
+	defer client.Close()
+
+	info, err := client.ImageInspect(context.Background(), req.Name)
+	if err != nil {
+		return result, err
+	}
+
+	result.ID = info.ID
+	result.RepoTags = info.RepoTags
+	result.RepoDigests = info.RepoDigests
+	result.Size = info.Size
+	result.Created = info.Created
+	result.Architecture = info.Architecture
+	result.Os = info.Os
+	result.Labels = make(map[string]string)
+	if info.Config != nil {
+		result.Cmd = append([]string{}, info.Config.Cmd...)
+		result.Entrypoint = append([]string{}, info.Config.Entrypoint...)
+		result.ExposedPorts = make([]string, 0, len(info.Config.ExposedPorts))
+		for port := range info.Config.ExposedPorts {
+			result.ExposedPorts = append(result.ExposedPorts, string(port))
+		}
+		sort.Strings(result.ExposedPorts)
+		result.Volumes = make([]string, 0, len(info.Config.Volumes))
+		for volume := range info.Config.Volumes {
+			result.Volumes = append(result.Volumes, volume)
+		}
+		sort.Strings(result.Volumes)
+		result.Env = append([]string{}, info.Config.Env...)
+		if info.Config.Labels != nil {
+			result.Labels = info.Config.Labels
+		}
+	}
+
+	history, err := client.ImageHistory(context.Background(), req.Name)
+	if err == nil {
+		result.History = make([]dto.ImageInspectHistory, 0, len(history))
+		for _, item := range history {
+			result.History = append(result.History, dto.ImageInspectHistory{
+				Size:    item.Size,
+				Time:    time.Unix(item.Created, 0).Format(time.RFC3339),
+				Message: item.CreatedBy,
+				Layer:   item.ID,
+			})
+		}
+	}
+	return result, nil
 }
 
 func checkUsed(imageID string, containers []container.Summary) bool {

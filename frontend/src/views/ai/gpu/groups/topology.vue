@@ -565,7 +565,7 @@ h3 {
 }
 .group-actions .el-button:hover,
 .group-actions .el-button:focus-visible {
-    color: var(--el-color-primary);
+    color: var(--panel-link-text-color);
 }
 .detail-description {
     margin: 0;
