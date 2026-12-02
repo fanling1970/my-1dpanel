@@ -674,9 +674,4 @@ const buttons = [
         vertical-align: middle;
     }
 }
-
-// 与容器列表正文（14px）对齐：标签列、状态列均由 el-tag 渲染，Element Plus 默认 12px
-:deep(.el-table .el-tag) {
-    font-size: 14px;
-}
 </style>

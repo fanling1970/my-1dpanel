@@ -1534,7 +1534,6 @@ const onOpenTerminal = (row: any) => {
     border-radius: 4px;
     background: transparent;
     color: var(--panel-link-color);
-    font-size: 14px;
     line-height: 20px;
     cursor: pointer;
 
@@ -1548,10 +1547,6 @@ const onOpenTerminal = (row: any) => {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-.port-extra {
-    font-size: 14px;
 }
 
 .update-btn {
@@ -1669,15 +1664,6 @@ const onOpenTerminal = (row: any) => {
         color: var(--el-text-color-regular);
         font-weight: 400;
     }
-
-    :deep(.el-table__cell) {
-        font-size: 14px;
-    }
-
-    // 状态列由 Status 组件的 el-tag 渲染，Element Plus 默认 12px，需拉到正文 14px
-    :deep(.el-tag) {
-        font-size: 14px;
-    }
 }
 
 .port-cell {
@@ -1688,7 +1674,6 @@ const onOpenTerminal = (row: any) => {
 
 .port-line {
     line-height: 20px;
-    font-size: 14px;
     word-break: break-all;
 }
 
