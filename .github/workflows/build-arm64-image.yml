@@ -1,12 +1,7 @@
 name: Build ARM64 Image
 
 on:
-  push:
-    branches: ['dev-v3']
-    paths-ignore:
-      - 'docs/**'
-      - '**.md'
-      - '.github/ISSUE_TEMPLATE/**'
+  # 仅手动触发，避免每次推送都跑 QEMU 模拟构建；amd64 由 docker-publish.yml 负责。
   workflow_dispatch:
 
 # 同一分支上新的推送会取消仍在构建的旧任务，避免排队堆积。

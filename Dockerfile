@@ -26,7 +26,9 @@ COPY core/go.mod core/go.sum ./core/
 COPY agent/go.mod agent/go.sum ./agent/
 RUN cd core && go mod download && cd ../agent && go mod download
 
-COPY . .
+# Only copy what the Go build needs; frontend assets come from the web stage.
+COPY core ./core
+COPY agent ./agent
 COPY --from=web /src/core/cmd/server/web/assets ./core/cmd/server/web/assets
 COPY --from=web /src/core/cmd/server/web/index.html ./core/cmd/server/web/index.html
 
@@ -85,19 +87,17 @@ COPY docker/1pctl.sh /usr/local/bin/1pctl
 # 同时把 Windows 检出可能带入的 CRLF 归一化，避免 shebang 失效。
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl \
     && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl \
-    && ln -sfn /usr/local/bin/entrypoint.sh /entrypoint.sh
-
-RUN mkdir -p /opt/1panel/conf /opt/1panel/db /opt/1panel/log /opt/1panel/tmp \
+    && ln -sfn /usr/local/bin/entrypoint.sh /entrypoint.sh \
+    && mkdir -p /opt/1panel/conf /opt/1panel/db /opt/1panel/log /opt/1panel/tmp \
     /opt/1panel/apps /opt/1panel/resource /opt/1panel/runtime \
     /opt/1panel/firewall /opt/1panel/docker/compose /opt/1panel/mcp \
-    /etc/1panel /hostfs
+    /etc/1panel /hostfs /usr/local/share/1panel
 # The core looks for this config file to run in "dev" mode; it is the same
 # file upstream embeds into the binary. Keep a template outside of /opt/1panel
 # so the entrypoint can restore it when the data directory is a bind mount
 # (bind mounts start empty and hide the image content).
-COPY --from=build /src/core/cmd/server/conf/app.yaml /opt/1panel/conf/app.yaml
-RUN mkdir -p /usr/local/share/1panel
 COPY --from=build /src/core/cmd/server/conf/app.yaml /usr/local/share/1panel/app.yaml
+RUN cp /usr/local/share/1panel/app.yaml /opt/1panel/conf/app.yaml
 
 EXPOSE 9999
 VOLUME ["/opt/1panel"]

@@ -1,8 +1,33 @@
+# Keep the build context limited to what the Dockerfile actually needs
+# (core/, agent/, docker/, frontend source). Everything generated or
+# repo-only is excluded so `COPY` stays small and cacheable.
 .git
+.gitignore
+.gitattributes
 .github
 .idea
 .vscode
+.trae
 build
+docs
+specs
+deploy
+
+# Frontend generated files/deps
 frontend/node_modules
+frontend/dist
+frontend/stats.html
+frontend/auto-imports.d.ts
+frontend/components.d.ts
+
+# Frontend build output copied in from the web stage instead
 core/cmd/server/web/assets
 core/cmd/server/web/index.html
+core/cmd/server/web/monacoeditorwork
+
+# VM helper binaries are downloaded by prepare.sh during the build
+agent/utils/vm/helper/bin
+
+# Misc
+**/*.log
+**/.DS_Store
