@@ -163,7 +163,7 @@
                                     :title="formatPortChip(port)"
                                     @click="hostPortOf(port) && openPortWindow(hostPortOf(port))"
                                 >
-                                    <el-icon><Link /></el-icon>
+                                    <el-icon><Position /></el-icon>
                                     <span class="port-chip-text">{{ formatPortChip(port) }}</span>
                                 </span>
                                 <el-link
@@ -1528,12 +1528,8 @@ const onOpenTerminal = (row: any) => {
     align-items: center;
     gap: 3px;
     max-width: 175px;
-    height: 22px;
-    padding: 0 6px;
-    border: 1px solid var(--el-border-color);
-    border-radius: 4px;
-    background: transparent;
     color: var(--panel-link-color);
+    font-size: 12px;
     line-height: 20px;
     cursor: pointer;
 

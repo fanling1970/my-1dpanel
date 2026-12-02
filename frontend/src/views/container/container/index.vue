@@ -102,7 +102,12 @@
                         </el-dropdown>
                     </div>
                     <div class="selection-right">
-                        <el-button type="danger" :disabled="selects.length === 0" @click="onOperate('remove', null)">
+                        <el-button
+                            class="batch-delete-btn"
+                            type="danger"
+                            :disabled="selects.length === 0"
+                            @click="onOperate('remove', null)"
+                        >
                             {{ $t('container.batchDelete') }}
                         </el-button>
                         <el-dropdown trigger="click" @command="onImageCheckUpdateCommand">
@@ -1021,7 +1026,7 @@ const onBatchCommand = (command: string) => {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-top: 8px;
+    margin-top: 20px;
 }
 .selection-left,
 .selection-right {
@@ -1031,5 +1036,13 @@ const onBatchCommand = (command: string) => {
 }
 .container-batch-buttons {
     margin-left: 8px;
+}
+.batch-delete-btn:not(.is-disabled) {
+    --el-button-bg-color: #ff4d4f;
+    --el-button-border-color: #ff4d4f;
+    --el-button-hover-bg-color: #ff7875;
+    --el-button-hover-border-color: #ff7875;
+    --el-button-active-bg-color: #d9363e;
+    --el-button-active-border-color: #d9363e;
 }
 </style>
