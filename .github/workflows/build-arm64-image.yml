@@ -48,7 +48,6 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:arm64
             ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha

@@ -1,6 +1,6 @@
 services:
   1panel:
-    image: ghcr.io/fanling1970/1panel:arm64
+    image: ghcr.io/fanling1970/my-1dpanel:arm64
     platform: linux/arm64
     container_name: 1panel
     restart: unless-stopped

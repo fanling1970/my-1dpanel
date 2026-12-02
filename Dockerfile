@@ -16,6 +16,10 @@ FROM --platform=$BUILDPLATFORM golang:1.27.3-bookworm AS build
 
 ARG TARGETOS
 ARG TARGETARCH
+# Empty by default (Go uses proxy.golang.org). Override locally when needed, e.g.
+# --build-arg GOPROXY=https://mirrors.aliyun.com/goproxy/,direct
+ARG GOPROXY
+ENV GOPROXY=${GOPROXY}
 
 WORKDIR /src
 COPY core/go.mod core/go.sum ./core/
@@ -77,7 +81,11 @@ COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 # 1pctl is both the config file read by core/agent (BASE_DIR, ORIGINAL_VERSION,
 # ...) and the CLI used inside the container, so it stays a real shell script.
 COPY docker/1pctl.sh /usr/local/bin/1pctl
-RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl
+# 兼容旧部署：部分 compose/运行命令把入口点写成 /entrypoint.sh。
+# 同时把 Windows 检出可能带入的 CRLF 归一化，避免 shebang 失效。
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl \
+    && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/1pctl \
+    && ln -sfn /usr/local/bin/entrypoint.sh /entrypoint.sh
 
 RUN mkdir -p /opt/1panel/conf /opt/1panel/db /opt/1panel/log /opt/1panel/tmp \
     /opt/1panel/apps /opt/1panel/resource /opt/1panel/runtime \
