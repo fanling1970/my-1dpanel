@@ -31,29 +31,34 @@
                 <el-button v-permission type="primary" plain @click="onClean()">
                     {{ $t('container.containerPrune') }}
                 </el-button>
-                <el-button-group v-if="selects.length > 0" v-permission class="container-batch-buttons">
-                    <el-button :disabled="checkStatus('start', null)" @click="onOperate('start', null)">
-                        {{ $t('container.start') }}
+                <el-dropdown trigger="click" @command="onImageCheckUpdateCommand">
+                    <el-button type="primary" plain :loading="imageCheckUpdateBusy">
+                        {{ $t('container.imageCheckUpdates') }}
+                        <el-icon class="el-icon--right"><ArrowDown /></el-icon>
                     </el-button>
-                    <el-button :disabled="checkStatus('stop', null)" @click="onOperate('stop', null)">
-                        {{ $t('container.stop') }}
-                    </el-button>
-                    <el-button :disabled="checkStatus('restart', null)" @click="onOperate('restart', null)">
-                        {{ $t('commons.button.restart') }}
-                    </el-button>
-                    <el-button :disabled="checkStatus('kill', null)" @click="onOperate('kill', null)">
-                        {{ $t('container.kill') }}
-                    </el-button>
-                    <el-button :disabled="checkStatus('pause', null)" @click="onOperate('pause', null)">
-                        {{ $t('container.pause') }}
-                    </el-button>
-                    <el-button :disabled="checkStatus('unpause', null)" @click="onOperate('unpause', null)">
-                        {{ $t('container.unpause') }}
-                    </el-button>
-                    <el-button :disabled="checkStatus('remove', null)" @click="onOperate('remove', null)">
-                        {{ $t('commons.button.delete') }}
-                    </el-button>
-                </el-button-group>
+                    <template #dropdown>
+                        <el-dropdown-menu>
+                            <el-dropdown-item
+                                command="check"
+                                :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
+                            >
+                                {{ $t('container.imageCheckUpdateNow') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item
+                                command="schedule"
+                                :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
+                            >
+                                {{
+                                    $t(
+                                        imageCheckUpdateStatus?.enabled
+                                            ? 'container.imageCheckUpdateDisable'
+                                            : 'container.imageCheckUpdateSchedule',
+                                    )
+                                }}
+                            </el-dropdown-item>
+                        </el-dropdown-menu>
+                    </template>
+                </el-dropdown>
             </template>
             <template #toolbar>
                 <div class="container-selection-bar">
@@ -69,39 +74,67 @@
                                 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
                             </el-button>
                             <template #dropdown>
-                                <el-dropdown-menu>
-                                    <el-dropdown-item command="terminal" :disabled="!canTerminal">
-                                        {{ $t('menu.terminal') }}
+                                <el-dropdown-menu class="container-batch-menu">
+                                    <el-dropdown-item class="menu-group-title" disabled>
+                                        {{ $t('commons.table.operate') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="log" :disabled="!singleContainer">
-                                        {{ $t('commons.button.log') }}
+                                    <el-dropdown-item
+                                        command="pauseResume"
+                                        icon="VideoPause"
+                                        :disabled="checkStatus('pause', null) && checkStatus('unpause', null)"
+                                    >
+                                        {{ $t('container.pause') }} &amp; {{ $t('container.unpause') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="dir" :disabled="!canDir">
-                                        {{ $t('home.dir') }}
+                                    <el-dropdown-item
+                                        command="restart"
+                                        icon="RefreshRight"
+                                        :disabled="checkStatus('restart', null)"
+                                    >
+                                        {{ $t('commons.button.restart') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="edit" :disabled="!singleContainer">
+                                    <el-dropdown-item
+                                        command="stop"
+                                        icon="CircleClose"
+                                        :disabled="checkStatus('stop', null)"
+                                    >
+                                        {{ $t('container.stop') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item class="menu-group-title" disabled>
+                                        {{ $t('container.manageGroup') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="view" icon="View" :disabled="!singleContainer">
+                                        {{ $t('container.view') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="edit" icon="EditPen" :disabled="!singleContainer">
                                         {{ $t('commons.button.edit') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="upgrade">
+                                    <el-dropdown-item command="log" icon="Document" :disabled="!singleContainer">
+                                        {{ $t('commons.button.log') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="terminal" icon="Monitor" :disabled="!canTerminal">
+                                        {{ $t('menu.terminal') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="dir" icon="FolderOpened" :disabled="!canDir">
+                                        {{ $t('home.dir') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="upgrade" icon="Upload">
                                         {{ $t('commons.button.upgrade') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="backup" :disabled="!singleContainer">
+                                    <el-dropdown-item command="backup" icon="Download" :disabled="!singleContainer">
                                         {{ $t('commons.button.backup') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="monitor" :disabled="!canMonitor">
+                                    <el-dropdown-item command="monitor" icon="TrendCharts" :disabled="!canMonitor">
                                         {{ $t('menu.monitor') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="makeImage" :disabled="!singleContainer">
+                                    <el-dropdown-item command="makeImage" icon="Picture" :disabled="!singleContainer">
                                         {{ $t('container.makeImage') }}
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="remove">
+                                    <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
                                         {{ $t('commons.button.delete') }}
                                     </el-dropdown-item>
                                 </el-dropdown-menu>
                             </template>
                         </el-dropdown>
-                    </div>
-                    <div class="selection-right">
                         <el-button
                             class="batch-delete-btn"
                             type="danger"
@@ -110,34 +143,8 @@
                         >
                             {{ $t('container.batchDelete') }}
                         </el-button>
-                        <el-dropdown trigger="click" @command="onImageCheckUpdateCommand">
-                            <el-button type="primary" plain :loading="imageCheckUpdateBusy">
-                                {{ $t('container.imageCheckUpdates') }}
-                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                            </el-button>
-                            <template #dropdown>
-                                <el-dropdown-menu>
-                                    <el-dropdown-item
-                                        command="check"
-                                        :disabled="imageCheckUpdateBusy || imageCheckUpdateStatus?.running"
-                                    >
-                                        {{ $t('container.imageCheckUpdateNow') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item
-                                        command="schedule"
-                                        :disabled="imageCheckUpdateBusy || !imageCheckUpdateStatus"
-                                    >
-                                        {{
-                                            $t(
-                                                imageCheckUpdateStatus?.enabled
-                                                    ? 'container.imageCheckUpdateDisable'
-                                                    : 'container.imageCheckUpdateSchedule',
-                                            )
-                                        }}
-                                    </el-dropdown-item>
-                                </el-dropdown-menu>
-                            </template>
-                        </el-dropdown>
+                    </div>
+                    <div class="selection-right">
                         <TableViewSwitch v-model="viewMode" storage-key="container" />
                         <TableSearch @search="search()" v-model:searchName="searchName" />
                         <el-tooltip
@@ -856,26 +863,6 @@ const { imageCheckUpdateStatus, imageCheckUpdateBusy, onImageCheckUpdateCommand 
 
 const buttons = [
     {
-        label: i18n.global.t('commons.operate.start'),
-        permission: true,
-        disabled: (row: Container.ContainerInfo) => {
-            return row.state === 'running';
-        },
-        click: (row: Container.ContainerInfo) => {
-            onOperate('start', row);
-        },
-    },
-    {
-        label: i18n.global.t('commons.operate.stop'),
-        permission: true,
-        disabled: (row: Container.ContainerInfo) => {
-            return row.state !== 'running';
-        },
-        click: (row: Container.ContainerInfo) => {
-            onOperate('stop', row);
-        },
-    },
-    {
         label: i18n.global.t('menu.terminal'),
         disabled: (row: Container.ContainerInfo) => {
             return row.state !== 'running' || !isAdminOrNodeAdmin.value;
@@ -910,16 +897,25 @@ const clearSelection = () => {
     containerTableRef.value?.clearSelects();
 };
 
-const batchCommands = ['upgrade', 'remove'];
+const batchCommands = ['upgrade', 'remove', 'restart', 'stop'];
 
 const onBatchCommand = (command: string) => {
     if (batchCommands.includes(command)) {
         onOperate(command, null);
         return;
     }
+    if (command === 'pauseResume') {
+        const rows = selects.value;
+        const allPaused = rows.length > 0 && rows.every((row) => row.state === 'paused');
+        onOperate(allPaused ? 'unpause' : 'pause', null);
+        return;
+    }
     const row = singleContainer.value;
     if (!row) return;
     switch (command) {
+        case 'view':
+            onInspect(row);
+            break;
         case 'terminal':
             if (canTerminal.value) onTerminal(row);
             break;
@@ -1034,8 +1030,16 @@ const onBatchCommand = (command: string) => {
     align-items: center;
     gap: 12px;
 }
-.container-batch-buttons {
-    margin-left: 8px;
+.menu-group-title {
+    padding: 4px 16px;
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    line-height: 20px;
+    cursor: default;
+    pointer-events: none;
+}
+.menu-item-danger {
+    color: var(--el-color-danger);
 }
 .batch-delete-btn:not(.is-disabled) {
     --el-button-bg-color: #ff4d4f;

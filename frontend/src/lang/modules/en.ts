@@ -2586,6 +2586,8 @@ const message = {
         cancelSelect: 'Cancel Selection',
         batchOperate: 'Batch Operation',
         batchDelete: 'Batch Delete',
+        view: 'View',
+        manageGroup: 'Manage',
         nvidiaSupport: 'NVIDIA GPU support',
         nvidiaHelper:
             'Register the NVIDIA container runtime. Install NVIDIA Container Toolkit first. Assign GPUs to each container separately.',
