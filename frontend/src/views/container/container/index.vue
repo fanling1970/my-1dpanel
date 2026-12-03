@@ -135,6 +135,8 @@
                                 </el-dropdown-menu>
                             </template>
                         </el-dropdown>
+                    </div>
+                    <div class="selection-right">
                         <el-button
                             class="batch-delete-btn"
                             type="danger"
@@ -143,8 +145,6 @@
                         >
                             {{ $t('container.batchDelete') }}
                         </el-button>
-                    </div>
-                    <div class="selection-right">
                         <TableViewSwitch v-model="viewMode" storage-key="container" />
                         <TableSearch @search="search()" v-model:searchName="searchName" />
                         <el-tooltip

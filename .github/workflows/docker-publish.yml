@@ -1,10 +1,7 @@
 name: Build and Push Image
 
 on:
-  push:
-    branches:
-      - main
-      - dev-v3
+  # amd64 镜像暂停随推送自动构建，需要时在 Actions 里手动触发。
   workflow_dispatch:
 
 permissions:

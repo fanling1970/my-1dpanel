@@ -164,7 +164,7 @@ html {
             white-space: nowrap;
         }
         .el-table__row {
-            height: 52px;
+            height: 55px;
         }
 
         .el-table__empty-block {
@@ -190,6 +190,11 @@ html {
     tr.el-table__row.hover-row > td.el-table__cell {
         background-color: var(--el-table-row-hover-bg-color);
     }
+}
+
+/* 弹窗/抽屉等不在 .table-box 内的表格同样使用 55px 默认行高，内容换行时自动撑高 */
+.el-table .el-table__body .el-table__row {
+    height: 55px;
 }
 
 .el-drawer {
