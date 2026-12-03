@@ -29,21 +29,69 @@
                     {{ $t('container.imagePrune') }}
                 </el-button>
             </template>
-            <template #rightToolBar>
-                <TableSearch @search="search()" v-model:searchName="paginationConfig.name" />
-                <TableRefresh @search="search()" />
-                <TableSetting title="image-refresh" @search="search()" />
+            <template #toolbar>
+                <div class="image-selection-bar">
+                    <div class="selection-left" v-permission>
+                        <el-badge :value="selects.length" :hidden="selects.length === 0" :offset="[2, 2]">
+                            <el-button :disabled="selects.length === 0" @click="clearSelection">
+                                {{ $t('container.cancelSelect') }}
+                            </el-button>
+                        </el-badge>
+                        <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
+                            <el-button type="primary" :disabled="selects.length === 0">
+                                {{ $t('container.batchOperate') }}
+                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                            </el-button>
+                            <template #dropdown>
+                                <el-dropdown-menu class="image-batch-menu">
+                                    <el-dropdown-item command="update" icon="Refresh">
+                                        {{ $t('commons.button.update') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="export" icon="Download" :disabled="!singleImage">
+                                        {{ $t('container.export') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="push" icon="Upload" :disabled="!singleImage">
+                                        {{ $t('container.push') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="tag" icon="PriceTag" :disabled="!singleImage">
+                                        {{ $t('container.tag') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
+                                        {{ $t('commons.button.delete') }}
+                                    </el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
+                    </div>
+                    <div class="selection-right">
+                        <el-button
+                            class="batch-delete-btn"
+                            type="danger"
+                            :disabled="selects.length === 0"
+                            @click="onBatchDelete"
+                        >
+                            {{ $t('container.batchDelete') }}
+                        </el-button>
+                        <TableSearch @search="search()" v-model:searchName="paginationConfig.name" />
+                        <TableRefresh @search="search()" />
+                        <TableSetting title="image-refresh" @search="search()" />
+                    </div>
+                </div>
             </template>
             <template #main>
                 <ComplexTable
+                    ref="imageTableRef"
                     :cache-pagination="false"
                     :pagination-config="paginationConfig"
+                    v-model:selects="selects"
                     :data="data"
+                    row-key="id"
                     @sort-change="search"
                     :columns="columns"
                     @search="search"
                     :heightDiff="300"
                 >
+                    <el-table-column type="selection" width="32" />
                     <el-table-column label="ID" prop="id" width="180">
                         <template #default="{ row }">
                             <el-text type="primary" class="cursor-pointer" @click="onInspect(row)">
@@ -215,6 +263,11 @@ const loading = ref(false);
 const opRef = ref();
 
 const data = ref();
+const selects = ref<Container.ImageInfo[]>([]);
+const imageTableRef = ref();
+const singleImage = computed<Container.ImageInfo | null>(() =>
+    selects.value.length === 1 ? selects.value[0] : null,
+);
 const names = ref();
 const repos = ref();
 const paginationConfig = reactive({
@@ -589,6 +642,61 @@ const submitUpdateSelection = async () => {
     await runUpdate(selected);
 };
 
+const clearSelection = () => {
+    imageTableRef.value?.clearSelects();
+};
+
+const onBatchDelete = () => {
+    const selected = selects.value;
+    if (selected.length === 0) return;
+    const row = singleImage.value;
+    if (row && row.tags && row.tags.length > 1) {
+        dialogDeleteRef.value!.acceptParams({ id: row.id, isUsed: row.isUsed, tags: row.tags });
+        return;
+    }
+    names.value = selected.map((item) => item.id.replaceAll('sha256:', '').substring(0, 12));
+    opRef.value.acceptParams({
+        title: i18n.global.t('commons.button.delete'),
+        names: names.value,
+        msg: i18n.global.t('commons.msg.operatorHelper', [
+            i18n.global.t('container.image'),
+            i18n.global.t('commons.button.delete'),
+        ]),
+        api: null,
+        params: null,
+    });
+};
+
+const onBatchCommand = async (command: string) => {
+    const row = singleImage.value;
+    switch (command) {
+        case 'update':
+            if (row) {
+                await onUpdate(row);
+            } else {
+                const tags = [
+                    ...new Set(selects.value.flatMap((item) => normalizeImageTags(item.tags || []))),
+                ];
+                await runUpdate(tags);
+            }
+            break;
+        case 'export':
+            if (row) dialogSaveRef.value!.acceptParams({ repos: repos.value, tags: row.tags });
+            break;
+        case 'push':
+            if (row) dialogPushRef.value!.acceptParams({ repos: repos.value, tags: row.tags });
+            break;
+        case 'tag':
+            if (row) {
+                dialogTagRef.value!.acceptParams({ repos: repos.value, imageID: row.id, tags: row.tags });
+            }
+            break;
+        case 'remove':
+            onBatchDelete();
+            break;
+    }
+};
+
 const buttons = [
     {
         label: i18n.global.t('commons.button.view'),
@@ -657,6 +765,30 @@ const buttons = [
 </script>
 
 <style scoped lang="scss">
+.image-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 20px;
+}
+.selection-left,
+.selection-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.menu-item-danger {
+    color: var(--el-color-danger);
+}
+.batch-delete-btn:not(.is-disabled) {
+    --el-button-bg-color: #ff4d4f;
+    --el-button-border-color: #ff4d4f;
+    --el-button-hover-bg-color: #ff7875;
+    --el-button-hover-border-color: #ff7875;
+    --el-button-active-bg-color: #d9363e;
+    --el-button-active-border-color: #d9363e;
+}
 .image-pin-button {
     opacity: 0.72;
     transition: opacity 0.2s;
