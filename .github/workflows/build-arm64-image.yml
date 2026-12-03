@@ -53,6 +53,10 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:arm64
             ${{ env.IMAGE }}:${{ github.sha }}
+          # 关闭 provenance/SBOM 证明清单，避免第三方镜像加速器处理
+          # 带 unknown/unknown 条目的 OCI index 时变慢或反复重试。
+          provenance: false
+          sbom: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
