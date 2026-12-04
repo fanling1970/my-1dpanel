@@ -648,7 +648,10 @@ const acceptParams = (params: { name: string; containerID: string }) => {
     checkResult.value = '';
     jsonVisible.value = false;
     drawerVisible.value = true;
-    loadAll();
+    // 打开详情页即自动检测一次镜像更新（静默，不弹提示，仅更新角标）
+    void loadAll().then(() => {
+        void onCheckUpdate(true);
+    });
 };
 const refreshLater = () => {
     setTimeout(() => {
@@ -817,7 +820,7 @@ const onGearCommand = (command: string) => {
         void onIgnoreUpdate();
     }
 };
-const onCheckUpdate = async () => {
+const onCheckUpdate = async (silent = false) => {
     if (!containerID.value || checking.value) {
         return;
     }
@@ -833,16 +836,24 @@ const onCheckUpdate = async () => {
         }
         if (data.checkStatus === 'failed' || data.checkError) {
             checkResult.value = 'failed';
-            MsgWarning(data.checkError || i18n.global.t('container.checkUpdateFailed'));
+            if (!silent) {
+                MsgWarning(data.checkError || i18n.global.t('container.checkUpdateFailed'));
+            }
         } else if (data.checkStatus === 'skipped') {
             checkResult.value = '';
-            MsgWarning(i18n.global.t('container.checkUpdateSkipped'));
+            if (!silent) {
+                MsgWarning(i18n.global.t('container.checkUpdateSkipped'));
+            }
         } else if (data.hasUpdate) {
             checkResult.value = 'available';
-            MsgWarning(i18n.global.t('container.updateFound', [data.latestVersion]));
+            if (!silent) {
+                MsgWarning(i18n.global.t('container.updateFound', [data.latestVersion]));
+            }
         } else {
             checkResult.value = 'latest';
-            MsgSuccess(i18n.global.t('container.updateNotFound'));
+            if (!silent) {
+                MsgSuccess(i18n.global.t('container.updateNotFound'));
+            }
         }
     } catch {
         checkResult.value = 'failed';
@@ -996,10 +1007,11 @@ defineExpose({ acceptParams });
     --el-button-active-text-color: #ffffff;
 }
 
-// 停止 / 重新部署：描边按钮，文字为 #FF4D4F
+// 停止 / 重新部署：描边按钮，文字为 #FF4D4F，无底色（去掉 is-plain 的浅红底）
 // 需压过 Element Plus 的 .el-button--danger.is-plain，故加同层类提高优先级。
 .danger-ghost.el-button--danger.is-plain,
 .danger-ghost {
+    --el-button-bg-color: transparent;
     --el-button-text-color: #ff4d4f;
     --el-button-border-color: #ff4d4f;
     --el-button-hover-text-color: #ff4d4f;
@@ -1008,6 +1020,14 @@ defineExpose({ acceptParams });
     --el-button-active-text-color: #ff4d4f;
     --el-button-active-border-color: #f5222d;
     --el-button-active-bg-color: #fff1f0;
+}
+
+// 详情页描边按钮（重命名以外的常规按钮）：文字与图标统一为 #1F1F1F，描边保持不变。
+// 实心蓝（编辑/终端）、实心红（删除）、描边红（停止/重新部署）不在调整范围内。
+.btn-group :deep(.el-button:not(.el-button--primary):not(.delete-solid):not(.danger-ghost)) {
+    --el-button-text-color: #1f1f1f;
+    --el-button-hover-text-color: #1f1f1f;
+    --el-button-active-text-color: #1f1f1f;
 }
 
 .dashed-btn {
@@ -1267,5 +1287,23 @@ defineExpose({ acceptParams });
 
 :deep(.el-descriptions__cell) {
     font-weight: 400;
+}
+
+/* 详情信息区域文字统一为近黑 #1F1F1F；表格边框/底色保持不变，复制图标颜色不受影响 */
+.detail-desc :deep(.el-descriptions__content),
+.kv-grid-key,
+.kv-grid-val,
+.env-key,
+.env-val {
+    color: #1f1f1f;
+}
+
+.restart-select :deep(.el-select__selected-item) {
+    color: #1f1f1f;
+}
+
+/* 挂载源路径保留可点击链接色 */
+.link-text {
+    color: var(--panel-link-text-color, var(--el-color-primary));
 }
 </style>
