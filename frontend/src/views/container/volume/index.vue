@@ -15,17 +15,53 @@
                 <el-button v-permission type="primary" plain @click="onClean()">
                     {{ $t('container.volumePrune') }}
                 </el-button>
-                <el-button v-permission :disabled="selects.length === 0" @click="batchDelete(null)">
-                    {{ $t('commons.button.delete') }}
-                </el-button>
             </template>
-            <template #rightToolBar>
-                <TableSearch @search="search()" v-model:searchName="searchName" />
-                <TableRefresh @search="search()" />
-                <TableSetting title="volume-refresh" @search="search()" />
+            <template #toolbar>
+                <div class="volume-selection-bar">
+                    <div class="selection-left" v-permission>
+                        <el-badge :value="selects.length" :hidden="selects.length === 0" :offset="[2, 2]">
+                            <el-button :disabled="selects.length === 0" @click="clearSelection">
+                                {{ $t('container.cancelSelect') }}
+                            </el-button>
+                        </el-badge>
+                        <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
+                            <el-button type="primary" :disabled="selects.length === 0">
+                                {{ $t('container.batchOperate') }}
+                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+                            </el-button>
+                            <template #dropdown>
+                                <el-dropdown-menu class="volume-batch-menu">
+                                    <el-dropdown-item command="view" icon="View" :disabled="!singleVolume">
+                                        {{ $t('commons.button.view') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="dir" icon="FolderOpened" :disabled="!singleVolume">
+                                        {{ $t('home.dir') }}
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
+                                        {{ $t('commons.button.delete') }}
+                                    </el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
+                    </div>
+                    <div class="selection-right">
+                        <el-button
+                            class="batch-delete-btn"
+                            type="danger"
+                            :disabled="selects.length === 0"
+                            @click="batchDelete(null)"
+                        >
+                            {{ $t('container.batchDelete') }}
+                        </el-button>
+                        <TableSearch @search="search()" v-model:searchName="searchName" />
+                        <TableRefresh @search="search()" />
+                        <TableSetting title="volume-refresh" @search="search()" />
+                    </div>
+                </div>
             </template>
             <template #main>
                 <ComplexTable
+                    ref="volumeTableRef"
                     :selection-context="() => [searchName]"
                     row-key="name"
                     :cache-pagination="false"
@@ -130,7 +166,7 @@ import { useSearchState } from '@/utils/search-reset';
 import CreateDialog from '@/views/container/volume/create/index.vue';
 import CodemirrorDrawer from '@/components/codemirror-pro/drawer.vue';
 import DockerStatus from '@/views/container/docker-status/index.vue';
-import { toRef, reactive, ref } from 'vue';
+import { toRef, reactive, ref, computed } from 'vue';
 import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { deleteVolume, searchVolume, inspect, containerPrune } from '@/api/modules/container';
@@ -153,6 +189,8 @@ const opRef = ref();
 
 const data = ref();
 const selects = ref<any>([]);
+const volumeTableRef = ref();
+const singleVolume = computed<any>(() => (selects.value.length === 1 ? selects.value[0] : null));
 const paginationConfig = reactive({
     currentPage: 1,
     pageSize: 20,
@@ -244,6 +282,29 @@ const jumpTo = async (path: any) => {
     });
 };
 
+const clearSelection = () => {
+    volumeTableRef.value?.clearSelects();
+};
+
+const onBatchCommand = (command: string) => {
+    const row = singleVolume.value;
+    switch (command) {
+        case 'view':
+            if (row) {
+                onInspect(row.name);
+            }
+            break;
+        case 'dir':
+            if (row) {
+                routerToFileWithPath(row.mountpoint);
+            }
+            break;
+        case 'remove':
+            batchDelete(null);
+            break;
+    }
+};
+
 const batchDelete = async (row: Container.VolumeInfo | null) => {
     let names = [];
     if (row) {
@@ -275,3 +336,30 @@ const buttons = [
     },
 ];
 </script>
+
+<style scoped lang="scss">
+.volume-selection-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 20px;
+}
+.selection-left,
+.selection-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.menu-item-danger {
+    color: var(--el-color-danger);
+}
+.batch-delete-btn:not(.is-disabled) {
+    --el-button-bg-color: #ff4d4f;
+    --el-button-border-color: #ff4d4f;
+    --el-button-hover-bg-color: #ff7875;
+    --el-button-hover-border-color: #ff7875;
+    --el-button-active-bg-color: #d9363e;
+    --el-button-active-border-color: #d9363e;
+}
+</style>
