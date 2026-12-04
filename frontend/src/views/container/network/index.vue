@@ -17,44 +17,23 @@
                 </el-button>
             </template>
             <template #toolbar>
-                <div class="network-selection-bar">
-                    <div class="selection-left" v-permission>
-                        <el-badge :value="selects.length" :hidden="selects.length === 0" :offset="[2, 2]">
-                            <el-button :disabled="selects.length === 0" @click="clearSelection">
-                                {{ $t('container.cancelSelect') }}
-                            </el-button>
-                        </el-badge>
-                        <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
-                            <el-button type="primary" :disabled="selects.length === 0">
-                                {{ $t('container.batchOperate') }}
-                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                            </el-button>
-                            <template #dropdown>
-                                <el-dropdown-menu class="network-batch-menu">
-                                    <el-dropdown-item command="view" icon="View" :disabled="!singleNetwork">
-                                        {{ $t('commons.button.view') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
-                                        {{ $t('commons.button.delete') }}
-                                    </el-dropdown-item>
-                                </el-dropdown-menu>
-                            </template>
-                        </el-dropdown>
-                    </div>
-                    <div class="selection-right">
-                        <el-button
-                            class="batch-delete-btn"
-                            type="danger"
-                            :disabled="selects.length === 0"
-                            @click="batchDelete(null)"
-                        >
-                            {{ $t('container.batchDelete') }}
-                        </el-button>
+                <BatchSelectionBar :selects="selects" @cancel="clearSelection" @command="onBatchCommand" @batch-delete="batchDelete(null)">
+                    <template #dropdown>
+                        <el-dropdown-menu class="network-batch-menu">
+                            <el-dropdown-item command="view" icon="View" :disabled="!singleNetwork">
+                                {{ $t('commons.button.view') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
+                                {{ $t('commons.button.delete') }}
+                            </el-dropdown-item>
+                        </el-dropdown-menu>
+                    </template>
+                    <template #right>
                         <TableSearch @search="search()" v-model:searchName="searchName" />
                         <TableRefresh @search="search()" />
                         <TableSetting title="network-refresh" @search="search()" />
-                    </div>
-                </div>
+                    </template>
+                </BatchSelectionBar>
             </template>
             <template #main>
                 <ComplexTable
@@ -132,7 +111,7 @@
 import { useSearchState } from '@/utils/search-reset';
 import CreateDialog from '@/views/container/network/create/index.vue';
 import DetailDrawer from '@/views/container/network/detail/index.vue';
-import { toRef, reactive, ref, computed } from 'vue';
+import { toRef, reactive, ref } from 'vue';
 import { dateFormat } from '@/utils/date';
 import { newUUID } from '@/utils/id';
 import { deleteNetwork, searchNetwork, inspect, containerPrune } from '@/api/modules/container';
@@ -141,15 +120,15 @@ import TaskLog from '@/components/log/task/index.vue';
 import i18n from '@/lang';
 import { ElMessageBox } from 'element-plus';
 import DockerStatus from '@/views/container/docker-status/index.vue';
+import BatchSelectionBar from '@/components/table/BatchSelectionBar.vue';
+import { useBatchSelection } from '@/composables/useBatchSelection';
 
 const loading = ref();
 const detailDrawerRef = ref();
 const taskLogRef = ref();
 
 const data = ref();
-const selects = ref<any>([]);
-const networkTableRef = ref();
-const singleNetwork = computed<any>(() => (selects.value.length === 1 ? selects.value[0] : null));
+const { selects, tableRef: networkTableRef, singleItem: singleNetwork, clearSelection } = useBatchSelection<any>();
 const paginationConfig = reactive({
     currentPage: 1,
     pageSize: 20,
@@ -228,10 +207,6 @@ const search = async () => {
         });
 };
 
-const clearSelection = () => {
-    networkTableRef.value?.clearSelects();
-};
-
 const onBatchCommand = (command: string) => {
     switch (command) {
         case 'view':
@@ -299,29 +274,3 @@ const buttons = [
 ];
 </script>
 
-<style scoped lang="scss">
-.network-selection-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 20px;
-}
-.selection-left,
-.selection-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-.menu-item-danger {
-    color: var(--el-color-danger);
-}
-.batch-delete-btn:not(.is-disabled) {
-    --el-button-bg-color: #ff4d4f;
-    --el-button-border-color: #ff4d4f;
-    --el-button-hover-bg-color: #ff7875;
-    --el-button-hover-border-color: #ff7875;
-    --el-button-active-bg-color: #d9363e;
-    --el-button-active-border-color: #d9363e;
-}
-</style>

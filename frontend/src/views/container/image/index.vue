@@ -30,53 +30,32 @@
                 </el-button>
             </template>
             <template #toolbar>
-                <div class="image-selection-bar">
-                    <div class="selection-left" v-permission>
-                        <el-badge :value="selects.length" :hidden="selects.length === 0" :offset="[2, 2]">
-                            <el-button :disabled="selects.length === 0" @click="clearSelection">
-                                {{ $t('container.cancelSelect') }}
-                            </el-button>
-                        </el-badge>
-                        <el-dropdown trigger="click" :disabled="selects.length === 0" @command="onBatchCommand">
-                            <el-button type="primary" :disabled="selects.length === 0">
-                                {{ $t('container.batchOperate') }}
-                                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-                            </el-button>
-                            <template #dropdown>
-                                <el-dropdown-menu class="image-batch-menu">
-                                    <el-dropdown-item command="update" icon="Refresh">
-                                        {{ $t('commons.button.update') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item command="export" icon="Download" :disabled="!singleImage">
-                                        {{ $t('container.export') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item command="push" icon="Upload" :disabled="!singleImage">
-                                        {{ $t('container.push') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item command="tag" icon="PriceTag" :disabled="!singleImage">
-                                        {{ $t('container.tag') }}
-                                    </el-dropdown-item>
-                                    <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
-                                        {{ $t('commons.button.delete') }}
-                                    </el-dropdown-item>
-                                </el-dropdown-menu>
-                            </template>
-                        </el-dropdown>
-                    </div>
-                    <div class="selection-right">
-                        <el-button
-                            class="batch-delete-btn"
-                            type="danger"
-                            :disabled="selects.length === 0"
-                            @click="onBatchDelete"
-                        >
-                            {{ $t('container.batchDelete') }}
-                        </el-button>
+                <BatchSelectionBar :selects="selects" @cancel="clearSelection" @command="onBatchCommand" @batch-delete="onBatchDelete">
+                    <template #dropdown>
+                        <el-dropdown-menu class="image-batch-menu">
+                            <el-dropdown-item command="update" icon="Refresh">
+                                {{ $t('commons.button.update') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item command="export" icon="Download" :disabled="!singleImage">
+                                {{ $t('container.export') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item command="push" icon="Upload" :disabled="!singleImage">
+                                {{ $t('container.push') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item command="tag" icon="PriceTag" :disabled="!singleImage">
+                                {{ $t('container.tag') }}
+                            </el-dropdown-item>
+                            <el-dropdown-item command="remove" icon="Delete" class="menu-item-danger">
+                                {{ $t('commons.button.delete') }}
+                            </el-dropdown-item>
+                        </el-dropdown-menu>
+                    </template>
+                    <template #right>
                         <TableSearch @search="search()" v-model:searchName="paginationConfig.name" />
                         <TableRefresh @search="search()" />
                         <TableSetting title="image-refresh" @search="search()" />
-                    </div>
-                </div>
+                    </template>
+                </BatchSelectionBar>
             </template>
             <template #main>
                 <ComplexTable
@@ -155,8 +134,8 @@
                         :formatter="dateFormat"
                     />
                     <fu-table-operations
-                        width="250px"
-                        :ellipsis="2"
+                        width="220px"
+                        :ellipsis="3"
                         :buttons="buttons"
                         :label="$t('commons.table.operate')"
                     />
@@ -251,6 +230,8 @@ import { ElMessageBox } from 'element-plus';
 import { updateCommonDescription } from '@/api/modules/setting';
 import { MsgError, MsgSuccess } from '@/utils/message';
 import { useGlobalStore } from '@/composables/useGlobalStore';
+import BatchSelectionBar from '@/components/table/BatchSelectionBar.vue';
+import { useBatchSelection } from '@/composables/useBatchSelection';
 
 const { isMobile, currentNode, globalStore } = useGlobalStore();
 const route = useRoute();
@@ -263,11 +244,8 @@ const loading = ref(false);
 const opRef = ref();
 
 const data = ref();
-const selects = ref<Container.ImageInfo[]>([]);
-const imageTableRef = ref();
-const singleImage = computed<Container.ImageInfo | null>(() =>
-    selects.value.length === 1 ? selects.value[0] : null,
-);
+const { selects, tableRef: imageTableRef, singleItem: singleImage, clearSelection } =
+    useBatchSelection<Container.ImageInfo>();
 const names = ref();
 const repos = ref();
 const paginationConfig = reactive({
@@ -642,10 +620,6 @@ const submitUpdateSelection = async () => {
     await runUpdate(selected);
 };
 
-const clearSelection = () => {
-    imageTableRef.value?.clearSelects();
-};
-
 const onBatchDelete = () => {
     const selected = selects.value;
     if (selected.length === 0) return;
@@ -699,34 +673,6 @@ const onBatchCommand = async (command: string) => {
 
 const buttons = [
     {
-        label: i18n.global.t('commons.button.view'),
-        click: (row: Container.ImageInfo) => {
-            onInspect(row);
-        },
-    },
-    {
-        label: i18n.global.t('container.push'),
-        permission: true,
-        click: (row: Container.ImageInfo) => {
-            let params = {
-                repos: repos.value,
-                tags: row.tags,
-            };
-            dialogPushRef.value!.acceptParams(params);
-        },
-    },
-    {
-        label: i18n.global.t('container.export'),
-        permission: true,
-        click: (row: Container.ImageInfo) => {
-            let params = {
-                repos: repos.value,
-                tags: row.tags,
-            };
-            dialogSaveRef.value!.acceptParams(params);
-        },
-    },
-    {
         label: i18n.global.t('commons.button.update'),
         permission: true,
         click: (row: Container.ImageInfo) => {
@@ -765,30 +711,6 @@ const buttons = [
 </script>
 
 <style scoped lang="scss">
-.image-selection-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: 20px;
-}
-.selection-left,
-.selection-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-.menu-item-danger {
-    color: var(--el-color-danger);
-}
-.batch-delete-btn:not(.is-disabled) {
-    --el-button-bg-color: #ff4d4f;
-    --el-button-border-color: #ff4d4f;
-    --el-button-hover-bg-color: #ff7875;
-    --el-button-hover-border-color: #ff7875;
-    --el-button-active-bg-color: #d9363e;
-    --el-button-active-border-color: #d9363e;
-}
 .image-pin-button {
     opacity: 0.72;
     transition: opacity 0.2s;

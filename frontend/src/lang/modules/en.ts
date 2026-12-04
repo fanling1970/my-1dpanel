@@ -2857,6 +2857,7 @@ const message = {
         mountpoint: 'Mountpoint',
         mountpointNFSHelper: 'e.g. /nfs, /nfs-share',
         options: 'Options',
+        containerName: 'Container Name',
         repo: 'Repository | Repositories',
         httpRepoHelper: 'Operating an HTTP-type repository requires restarting the Docker service.',
         httpRepo: 'Choosing HTTP protocol requires restarting the Docker service to add it into insecure registries.',

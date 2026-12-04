@@ -278,6 +278,7 @@ type Volume struct {
 	Mountpoint string         `json:"mountpoint"`
 	CreatedAt  time.Time      `json:"createdAt"`
 	Options    []VolumeOption `json:"options"`
+	Containers []string       `json:"containers"`
 }
 type VolumeCreate struct {
 	Name    string   `json:"name" validate:"required"`

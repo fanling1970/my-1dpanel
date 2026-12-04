@@ -317,6 +317,7 @@ export namespace Container {
         driver: string;
         mountpoint: string;
         createdAt: string;
+        containers?: Array<string>;
     }
     export interface VolumeCreate {
         name: string;

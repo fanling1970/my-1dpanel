@@ -2689,6 +2689,7 @@ const message = {
         mountpoint: '挂载点',
         mountpointNFSHelper: '例：/nfs, /nfs-share',
         options: '可选参数',
+        containerName: '容器名称',
 
         repo: '仓库',
         httpRepoHelper: '操作 http 类型仓库需要重启 Docker 服务。',

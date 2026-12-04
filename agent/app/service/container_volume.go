@@ -10,6 +10,7 @@ import (
 	"github.com/1Panel-dev/1Panel/agent/buserr"
 	"github.com/1Panel-dev/1Panel/agent/utils/common"
 	"github.com/1Panel-dev/1Panel/agent/utils/docker"
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/volume"
 )
@@ -32,6 +33,22 @@ func (u *ContainerService) PageVolume(req dto.SearchWithPage) (int64, interface{
 				length--
 			} else {
 				count++
+			}
+		}
+	}
+	containers, err := client.ContainerList(context.TODO(), container.ListOptions{All: true})
+	if err != nil {
+		return 0, nil, err
+	}
+	volUsedBy := make(map[string][]string)
+	for _, c := range containers {
+		if len(c.Names) == 0 {
+			continue
+		}
+		name := strings.TrimPrefix(c.Names[0], "/")
+		for _, m := range c.Mounts {
+			if m.Type == "volume" && m.Name != "" {
+				volUsedBy[m.Name] = append(volUsedBy[m.Name], name)
 			}
 		}
 	}
@@ -58,6 +75,7 @@ func (u *ContainerService) PageVolume(req dto.SearchWithPage) (int64, interface{
 		volume.Driver = item.Driver
 		volume.Mountpoint = item.Mountpoint
 		volume.Name = item.Name
+		volume.Containers = volUsedBy[item.Name]
 		for key, val := range item.Labels {
 			volume.Labels = append(volume.Labels, dto.VolumeOption{Key: key, Value: val})
 		}
